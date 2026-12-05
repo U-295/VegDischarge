@@ -20,11 +20,12 @@ Open http://localhost:5173. Vite proxies `/api` to `http://127.0.0.1:8000`. Best
 
 | Left | Centre (selected case) | Right |
 |---|---|---|
-| Ward discharges (live T+ timers) | 5-step stepper · KPI strip | Bed board with release countdowns |
-| Live agent feed (SSE) | Step 1 sign-off → Step 2 three department cards (SLA bars, escalation, 1-tap confirm) → Step 3 audit findings + IRDAI citations + invoice diff → Step 4 FHIR bundle + 3-hour ring → Step 5 housekeeping | "Why this patient?" score table · ER casualty queue |
+| Ward discharges (live T+ timers) · Admit a test patient | 5-step stepper · KPI strip | Bed board with release countdowns |
+| Live agent feed (SSE) | Case file (itemised bill with live IRDAI flags, document checklist, previews, editors before sign-off) → Step 1 sign-off → Step 2 three department cards (SLA bars, escalation, 1-tap confirm) → Step 3 audit findings + IRDAI citations + invoice diff → Step 4 FHIR bundle + 3-hour ring → Step 5 housekeeping | "Why this patient?" score table · ER casualty queue |
 
 ## 3-minute stage script (C-1001)
 
+0. Open the **Case file**. LFT is highlighted *report missing*. Click the chip: the IRDAI page opens with the rule highlighted, and *Open original PDF* jumps to that page.
 1. **Approve discharge.** Three cards appear at once (fan-out).
 2. Confirm **Pharmacy** and **Billing**. Leave Nursing until it turns red (**Escalated L1**), then confirm it.
 3. The audit **blocks**: LFT is billed but its report is missing (IRDAI citation shown). Gloves move to patient-payable; admission kit, gauze and misc charges are stripped.
@@ -35,5 +36,7 @@ Open http://localhost:5173. Vite proxies `/api` to `http://127.0.0.1:8000`. Best
 8. **Mark sanitized.** Bed W3-12 is locked for Lakshmi Rao (ORANGE). The "Why?" table shows the score breakdown.
 
 The header pill shows whether the AI agents are live on Groq or running on the rules fallback.
+
+**If a judge asks to try their own case:** click **Admit a test patient**, pick a template and type a name. In the case file, add a line (say an investigation with no report) or detach a document, then approve. The audit catches exactly what was changed. Every *view source page* button opens the cited IRDAI page.
 
 Use **Reset demo** (top right) between runs.

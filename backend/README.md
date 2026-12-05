@@ -63,6 +63,20 @@ An embedding or pgvector backend can sit behind the same `Retriever.search()` in
 Endpoints: `GET /api/rag/search?q=…`, `GET /api/rag/verify?doc=…&quote=…`, `GET /api/rag/stats`.
 To rebuild the index after changing the rules or PDFs: `python scripts/build_irdai_chunks.py` (run from the project root).
 
+## Source viewer, case file and live input
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/rag/page?doc=…&page=…&quote=…` | Original page text with the quote's spans (`highlights`), found with the same squash match as `verify_quote`. If the quote is on another page, `found_on` says where. |
+| `GET /api/docs/{doc}.pdf` | Serves the official PDF inline (open at `#page=N`). Only files under `docs/` that are listed in `rules/irdai.yaml`. |
+| `GET /api/cases/{id}/file` | Itemised bill with per-line flags from `audit.preflight()` (rules + retrieval, no LLM), the document checklist from `audit.document_checklist()` and the attachments. The audit uses the same checklist, so the two always agree. |
+| `POST /api/cases` | New synthetic case from a template (`surgical`, `medical`, `pmjay`) with the typed name, age, sex and diagnosis. Adds a Ward 4 bed. A new diagnosis needs its ICD-10 code. |
+| `POST/DELETE /api/cases/{id}/bill/lines` | Add or remove a bill line. Investigations need a test code so their report can be matched. |
+| `POST/DELETE /api/cases/{id}/documents` | Attach or detach a document. |
+
+Edits are allowed only before sign-off (otherwise `409`). After that, fixes go through the audit step. `POST /api/demo/reset` removes custom cases.
+Citations for a list that spans several pages point at the page where the quoted item actually appears.
+
 ## AI agents (Groq, optional)
 
 `app/llm/client.py` calls Groq (default model `openai/gpt-oss-120b`, strict JSON-schema output) and returns `None` on any failure.
@@ -79,6 +93,7 @@ Bill lines and insurer notes are untrusted text: they are wrapped in tags, the m
 Setup: `copy .env.example .env` and set `GROQ_API_KEY` (the file is gitignored). `GET /api/ai/status` shows whether the LLM is live.
 Optional settings: `VEG_LLM_MODEL`, `VEG_LLM_TIMEOUT_SECONDS` (default 20), `VEG_LLM_ENABLED=0` to force the fallback.
 Tests never call the network: `tests/conftest.py` turns the LLM off and `tests/test_ai.py` stubs the model, including a made-up quote, an invented test and a wrong amount.
+`tests/test_live_input.py` covers the source viewer (every audit citation must open with a highlight), the case file, the bill editor and a typed-in case going through the real audit.
 
 ## Tests
 

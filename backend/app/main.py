@@ -12,19 +12,20 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from . import llm, watchdog
 from .agents import ai as ai_agent
-from .agents.audit import rules
+from .agents.audit import document_checklist, preflight, rules
+from .config import PROJECT_DIR
 from .db import (Bed, DepartmentTask, DischargeCase, ErPatient, RagAuditLog, SessionLocal, WorkflowEvent,
                  init_db, iso, utcnow)
 from .events import bus, emit
 from .graph.workflow import DEPTS, WorkflowError, WorkflowService
-from .rag.store import retriever
-from .seed import seed
+from .rag.store import page_view, retriever
+from .seed import TEMPLATES, from_template, seed
 
 workflow: WorkflowService | None = None
 
@@ -142,6 +143,36 @@ class InsurerBody(BaseModel):
     note: str | None = None
 
 
+CATEGORIES = ("room", "professional", "procedure", "pharmacy", "investigation", "consumable", "implant", "misc")
+
+
+class BillLine(BaseModel):
+    description: str = Field(..., min_length=2, max_length=80)
+    category: Literal[CATEGORIES]  # type: ignore[valid-type]
+    qty: float = Field(1, gt=0, le=1000)
+    unit_price: float = Field(..., ge=0, le=10_000_000)
+    test_code: str | None = Field(None, pattern=r"^[A-Z0-9_]{2,20}$",
+                                  description="Required for investigations: the report is matched on it")
+
+
+class DocBody(BaseModel):
+    type: Literal[tuple(ai_agent.DOC_TYPES)]  # type: ignore[valid-type]
+    name: str | None = Field(None, max_length=80)
+    test_code: str | None = Field(None, pattern=r"^[A-Z0-9_]{2,20}$")
+
+
+class NewCase(BaseModel):
+    template: Literal["surgical", "medical", "pmjay"]
+    patient_name: str = Field(..., min_length=2, max_length=60)
+    age: int = Field(..., ge=0, le=120)
+    sex: Literal["M", "F", "O"]
+    diagnosis: str | None = Field(None, max_length=120)
+    icd10: str | None = Field(None, max_length=10)
+    procedure: str | None = Field(None, max_length=120)
+    payer_name: str | None = Field(None, max_length=80)
+    attending_doctor: str | None = Field(None, max_length=60)
+
+
 # ── routes ───────────────────────────────────────────────────────────────
 @app.get("/api/health")
 def health():
@@ -224,6 +255,130 @@ def ai_status():
     return llm.status()
 
 
+# ── Live input: new cases, bill and documents before sign-off ────────────
+def _editable_or_409(c: DischargeCase) -> None:
+    if c.status != "admitted" or (workflow and workflow.started(c.id)):
+        raise HTTPException(409, "The bill and documents lock at sign-off; fix them in the audit step instead")
+
+
+@app.post("/api/cases", status_code=201, summary="Create a synthetic case from a template (surgical / medical / PM-JAY)")
+def create_case(body: NewCase):
+    if body.diagnosis and not body.icd10:
+        raise HTTPException(422, "A new diagnosis needs its ICD-10 code (the claim is coded on it)")
+    now = utcnow()
+    with SessionLocal.begin() as s:
+        ids = [i for i in s.scalars(select(DischargeCase.id)) if i.startswith("C-2")]
+        n = max([int(i[2:]) for i in ids if i[2:].isdigit()] + [2000]) + 1
+        case_id = f"C-{n}"
+        beds = {b for b in s.scalars(select(Bed.id)) if b.startswith("W4-")}
+        k = 1
+        while f"W4-{k:02d}" in beds:
+            k += 1
+        bed_id = f"W4-{k:02d}"
+        fields = body.model_dump(exclude={"template"})
+        s.add(from_template(body.template, case_id, bed_id, now, **fields))
+        s.add(Bed(id=bed_id, ward="Ward 4", bed_type="general", status="occupied", case_id=case_id))
+    emit(case_id, "case.created", f"{body.patient_name} admitted to {bed_id} from the {body.template} template "
+                                  f"(synthetic demo case).", template=body.template, bed_id=bed_id)
+    return _detail(case_id)
+
+
+@app.get("/api/case-templates")
+def case_templates():
+    return {k: {"from": v[0], "ward": v[1]} for k, v in TEMPLATES.items()}
+
+
+@app.post("/api/cases/{case_id}/bill/lines", status_code=201, summary="Add a bill line (before sign-off)")
+def add_bill_line(case_id: str, body: BillLine):
+    if body.category == "investigation" and not body.test_code:
+        raise HTTPException(422, "An investigation line needs a test code, so its report can be matched")
+    with SessionLocal.begin() as s:
+        c = _case_or_404(s, case_id)
+        _editable_or_409(c)
+        used = {l["code"] for l in c.invoice_lines}
+        n = 1
+        while f"USR-{n:03d}" in used:
+            n += 1
+        line = {"code": f"USR-{n:03d}", "description": body.description.strip(), "category": body.category,
+                "qty": body.qty, "unit_price": body.unit_price, "amount": round(body.qty * body.unit_price, 2),
+                "added_by": "user"}
+        if body.test_code:
+            line["test_code"] = body.test_code
+        c.invoice_lines = [*c.invoice_lines, line]
+    emit(case_id, "bill.line_added", f"Bill line added: {line['description']} (Rs {line['amount']:,.0f}).",
+         line_code=line["code"])
+    return _detail(case_id)
+
+
+@app.delete("/api/cases/{case_id}/bill/lines/{code}", summary="Remove a bill line (before sign-off)")
+def remove_bill_line(case_id: str, code: str):
+    with SessionLocal.begin() as s:
+        c = _case_or_404(s, case_id)
+        _editable_or_409(c)
+        line = next((l for l in c.invoice_lines if l["code"] == code), None)
+        if not line:
+            raise HTTPException(404, f"No bill line {code}")
+        c.invoice_lines = [l for l in c.invoice_lines if l["code"] != code]
+    emit(case_id, "bill.line_removed", f"Bill line removed: {line['description']}.", line_code=code)
+    return _detail(case_id)
+
+
+@app.post("/api/cases/{case_id}/documents", status_code=201, summary="Attach a document (before sign-off)")
+def add_document(case_id: str, body: DocBody):
+    if body.type == "investigation_report" and not body.test_code:
+        raise HTTPException(422, "An investigation report needs the test code it reports on")
+    with SessionLocal.begin() as s:
+        c = _case_or_404(s, case_id)
+        _editable_or_409(c)
+        doc = {"type": body.type, "name": body.name or ai_agent.DOC_TYPES[body.type], "added_by": "user"}
+        if body.test_code:
+            doc["test_code"] = body.test_code
+        c.attachments = [*c.attachments, doc]
+    emit(case_id, "document.added", f"Document attached: {doc['name']}.", doc_type=body.type)
+    return _detail(case_id)
+
+
+@app.delete("/api/cases/{case_id}/documents/{index}", summary="Detach a document (before sign-off)")
+def remove_document(case_id: str, index: int):
+    with SessionLocal.begin() as s:
+        c = _case_or_404(s, case_id)
+        _editable_or_409(c)
+        if not 0 <= index < len(c.attachments):
+            raise HTTPException(404, f"No document #{index}")
+        doc = c.attachments[index]
+        c.attachments = [a for i, a in enumerate(c.attachments) if i != index]
+    emit(case_id, "document.removed", f"Document detached: {doc['name']}.", doc_type=doc["type"])
+    return _detail(case_id)
+
+
+@app.get("/api/cases/{case_id}/file", summary="Case file: itemised bill with live rule flags + document checklist")
+def case_file(case_id: str):
+    with SessionLocal() as s:
+        c = _case_or_404(s, case_id)
+        lines = c.final_invoice["lines"] if c.final_invoice else c.invoice_lines
+        flags = preflight(c, lines)
+        checklist = document_checklist(c, lines)
+        out_lines = [{**l, "flags": flags.get(l["code"], [])} for l in lines]
+        return {
+            "case_id": c.id, "editable": c.status == "admitted" and not (workflow and workflow.started(c.id)),
+            "bill_source": "final invoice (after pharmacy returns)" if c.final_invoice else "draft bill",
+            "patient": {"name": c.patient_name, "uhid": c.uhid, "age": c.age, "sex": c.sex, "ward": c.ward,
+                        "bed_id": c.bed_id, "payer_name": c.payer_name, "payer_type": c.payer_type,
+                        "policy_no": c.policy_no, "preauth_id": c.preauth_id, "diagnosis": c.diagnosis,
+                        "icd10": c.icd10, "procedure": c.procedure, "is_surgical": c.is_surgical,
+                        "attending_doctor": c.attending_doctor, "admitted_at": iso(c.admitted_at),
+                        "signoff_at": iso(c.signoff_at)},
+            "medications": c.medications, "nursing_items": c.nursing_items,
+            "lines": out_lines,
+            "gross": round(sum(l["amount"] for l in lines), 2),
+            "flagged_amount": round(sum(l["amount"] for l in out_lines if l["flags"]), 2),
+            "checklist": checklist,
+            "missing": [d for d in checklist if d["required"] and not d["present"]],
+            "attachments": [{**a, "index": i} for i, a in enumerate(c.attachments)],
+            "synthetic": True,
+        }
+
+
 @app.get("/api/cases/{case_id}/fhir", summary="Download the FHIR claim bundle")
 def get_fhir(case_id: str):
     with SessionLocal() as s:
@@ -302,3 +457,34 @@ def rag_stats():
     for c in r.chunks:
         by_doc.setdefault(c["doc_id"], {"title": srcs[c["doc_id"]]["title"], "chunks": 0})["chunks"] += 1
     return {"chunks": len(r.chunks), "documents": by_doc, "retriever": "BM25 (k1=1.5, b=0.75)"}
+
+
+# ── Source viewer: the real IRDAI page behind every citation ─────────────
+def _source_or_404(doc: str) -> dict:
+    src = rules()["sources"].get(doc)
+    if not src:
+        raise HTTPException(404, f"Unknown source {doc}")
+    return src
+
+
+@app.get("/api/rag/page", summary="Original page text of an IRDAI source with the quote highlighted")
+def rag_page(doc: str, page: int = Query(..., ge=1), quote: str | None = Query(None, max_length=2000)):
+    src = _source_or_404(doc)
+    v = page_view(doc, page, quote)
+    if v is None:
+        raise HTTPException(404, f"{doc} has no indexed page {page}")
+    f = src.get("file")
+    pdf = f"/api/docs/{doc}.pdf" if f and (PROJECT_DIR / f).is_file() else None
+    check = retriever().verify_quote(doc, quote) if quote and len(quote) >= 4 else None
+    return v | {"title": src["title"], "ref": src.get("ref"), "date": str(src.get("date") or ""),
+                "url": src.get("url"), "pdf_url": pdf, "quote": quote,
+                "verified": bool(check and check["verified"]), "found_on": check["pages"] if check else []}
+
+
+@app.get("/api/docs/{doc}.pdf", summary="The original IRDAI PDF (open at #page=N)")
+def source_pdf(doc: str):
+    f = _source_or_404(doc).get("file")
+    path = (PROJECT_DIR / f).resolve() if f else None
+    if not path or not path.is_file() or (PROJECT_DIR / "docs").resolve() not in path.parents:
+        raise HTTPException(404, f"No PDF on file for {doc}")
+    return FileResponse(path, media_type="application/pdf", headers={"Content-Disposition": "inline"})

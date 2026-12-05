@@ -168,3 +168,68 @@ class ItemIndex:
             out.append({"list": lst["list"], "verdict": lst["verdict"], "item": it["item"], "n": it["n"],
                         "score": round(s, 3), "source": lst["source"]})
         return out
+
+
+# 4) show ──────────────────────────────────────────────────────────────
+@lru_cache(maxsize=1)
+def _raw_pages() -> dict[str, dict[int, str]]:
+    out: dict[str, dict[int, str]] = {}
+    with open(PAGES_PATH, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                p = json.loads(line)
+                out.setdefault(p["doc_id"], {})[p["page"]] = p["text"]
+    return out
+
+
+def _squash_map(text: str) -> tuple[str, list[int]]:
+    """squash() plus, for every kept character, its offset in the original text."""
+    keep, idx = [], []
+    for i, ch in enumerate(text):
+        for c in ch.lower():
+            if "a" <= c <= "z" or "0" <= c <= "9":
+                keep.append(c)
+                idx.append(i)
+    return "".join(keep), idx
+
+
+def page_view(doc_id: str, page: int, quote: str | None = None) -> dict[str, Any] | None:
+    """Original page text with the quote's spans marked: what the judge sees when a citation is clicked.
+
+    Matching uses the same squash() as verify_quote, then maps back to original offsets, so line
+    breaks and hyphenation in the PDF text never stop a highlight. A quote that runs over a page
+    break is highlighted on both pages (longest prefix at the end / suffix at the start, >= 12 chars).
+    """
+    pages = _raw_pages().get(doc_id)
+    if not pages or page not in pages:
+        return None
+    text = pages[page]
+    s, idx = _squash_map(text)
+    spans: list[tuple[int, int]] = []
+    if quote:
+        for seg in (squash(x) for x in re.split(r"\.\.\.|…", quote)):
+            if len(seg) < 4:
+                continue
+            j = s.find(seg)
+            if j >= 0:
+                spans.append((idx[j], idx[j + len(seg) - 1] + 1))
+                continue
+            for k in range(len(seg) - 1, 11, -1):   # quote continues on the next page
+                if s.endswith(seg[:k]):
+                    spans.append((idx[len(s) - k], len(text)))
+                    break
+            else:
+                for k in range(len(seg) - 1, 11, -1):   # quote started on the previous page
+                    if s.startswith(seg[-k:]):
+                        spans.append((idx[0], idx[k - 1] + 1))
+                        break
+    spans.sort()
+    merged: list[list[int]] = []
+    for a, b in spans:
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    nums = sorted(pages)
+    return {"doc_id": doc_id, "page": page, "first_page": nums[0], "last_page": nums[-1],
+            "text": text, "highlights": merged, "found": bool(merged)}

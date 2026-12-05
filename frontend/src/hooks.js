@@ -26,7 +26,8 @@ export function useEventStream(onEvent) {
     ;['discharge.signed_off', 'task.created', 'task.confirmed', 'task.escalated', 'clearance.fanout_complete',
       'clearance.complete', 'audit.completed', 'audit.fix_applied', 'claim.submitted', 'claim.approved',
       'claim.query', 'bed.release_countdown', 'housekeeping.dispatched', 'bed.sanitized', 'bed.locked',
-      'bed.ready', 'irdai.tat_breached', 'demo.reset', 'watchdog.error'].forEach(listen)
+      'bed.ready', 'irdai.tat_breached', 'demo.reset', 'watchdog.error', 'ai.query_tasks',
+      'case.created', 'bill.line_added', 'bill.line_removed', 'document.added', 'document.removed'].forEach(listen)
     return () => es.close()
   }, [])
   return connected

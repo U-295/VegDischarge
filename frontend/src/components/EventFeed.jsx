@@ -8,7 +8,8 @@ const DOT = {
   'audit.completed': 'bg-violet-400', 'audit.fix_applied': 'bg-violet-400', 'claim.submitted': 'bg-amber-400',
   'claim.approved': 'bg-emerald-400', 'claim.query': 'bg-rose-500', 'bed.release_countdown': 'bg-teal-400',
   'housekeeping.dispatched': 'bg-teal-400', 'bed.sanitized': 'bg-teal-400', 'bed.locked': 'bg-emerald-400',
-  'irdai.tat_breached': 'bg-rose-500', 'ai.query_tasks': 'bg-fuchsia-400 shadow-[0_0_6px] shadow-fuchsia-400',
+  'irdai.tat_breached': 'bg-rose-500', 'case.created': 'bg-sky-300', 'bill.line_added': 'bg-sky-300',
+  'bill.line_removed': 'bg-slate-400', 'document.added': 'bg-sky-300', 'document.removed': 'bg-slate-400', 'ai.query_tasks': 'bg-fuchsia-400 shadow-[0_0_6px] shadow-fuchsia-400',
 }
 
 export default function EventFeed({ events, filter, connected }) {

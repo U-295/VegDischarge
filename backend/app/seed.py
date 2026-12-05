@@ -1,6 +1,8 @@
 """Synthetic demo data. All names, IDs and policies are fictional."""
 from __future__ import annotations
 
+import copy
+import random
 from datetime import timedelta
 
 from .db import Bed, DischargeCase, ErPatient, SessionLocal, init_db, utcnow
@@ -138,6 +140,30 @@ def demo_er_queue(now):
         ErPatient(id="ER-204", name="Kavita Joshi", complaint="Sprained ankle, stable",
                   triage="GREEN", needs_bed_type="general", arrived_at=now - timedelta(minutes=200)),
     ]
+
+
+# ── templates for cases typed in live during the demo ────────────────────
+TEMPLATES = {
+    "surgical": ("C-1001", "Ward 4 - Surgery"),
+    "medical": ("C-1003", "Ward 4 - Medicine"),
+    "pmjay": ("C-1002", "Ward 4 - Medicine"),
+}
+_COPY = ("payer_type", "payer_name", "preauth_id", "diagnosis", "icd10", "procedure", "is_surgical",
+         "attending_doctor", "medications", "invoice_lines", "attachments", "nursing_items")
+
+
+def from_template(template: str, case_id: str, bed_id: str, now, **fields) -> DischargeCase:
+    """A new synthetic case shaped like one of the demo cases; the caller overrides what the user typed."""
+    src_id, ward = TEMPLATES[template]
+    src = next(c for c in demo_cases(now) if c.id == src_id)
+    data = {k: copy.deepcopy(getattr(src, k)) for k in _COPY}
+    data |= {k: v for k, v in fields.items() if v not in (None, "")}
+    rnd = random.Random(case_id)
+    prefix = "PMJAY-ABHA-91" if template == "pmjay" else "DEMO"
+    return DischargeCase(
+        id=case_id, uhid=f"UHID-{rnd.randint(600000, 699999)}", ward=ward, bed_id=bed_id,
+        policy_no=f"{prefix}/{now.year}/{rnd.randint(1000000, 9999999)}", is_medico_legal=False,
+        admitted_at=now - timedelta(days=2, hours=rnd.randint(0, 20)), **data)
 
 
 def seed(reset: bool = True) -> None:

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BadgeCheck, Bot, Check, Cpu, FilePlus2, Languages, MessageSquareWarning, ShieldCheck, ShieldX, Sparkles, X } from 'lucide-react'
 import { api } from '../api'
 import { Button, Card, Chip } from './ui'
+import { SourceButton } from './SourceViewer'
 import { inr } from '../format'
 
 /** Where an AI output came from: the LLM, or the deterministic fallback. */
@@ -52,6 +53,7 @@ export function AiProposal({ p, lineCode, canApply, busy, onApply }) {
           {p.verified
             ? <span className="inline-flex items-center gap-1 text-emerald-400"><ShieldCheck size={12} />quote verified in IRDAI PDF p.{p.verified_pages?.join(', ')}</span>
             : <span className="inline-flex items-center gap-1 text-rose-400"><ShieldX size={12} />quote not found in source, cannot be applied</span>}
+          {p.doc_id && <SourceButton cit={{ doc_id: p.doc_id, page: p.verified_pages?.[0], quote: p.quote }} />}
         </div>
       )}
       {canApply && (

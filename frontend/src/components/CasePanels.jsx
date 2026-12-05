@@ -4,6 +4,7 @@ import {
   FileSearch, Info, Pill, Bot, Zap, MessageSquareWarning, Receipt, Send, ShieldAlert, Sparkles, Stethoscope, Timer, Undo2, UserRoundCheck, Wand2,
 } from 'lucide-react'
 import { Button, Card, Chip, Ring, Stat } from './ui'
+import { SourceButton } from './SourceViewer'
 import { AiProposal, QueryTasks } from './Ai'
 import { clock, inr, minutes, secondsSince, secondsUntil, ts } from '../format'
 
@@ -236,6 +237,7 @@ function Citation({ cit }) {
       <span className="italic">“{cit.quote}”</span>
       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-violet-300/90">
         <span>{cit.doc}{cit.ref ? ` (${cit.ref})` : ''} · {cit.clause} · p.{cit.page}</span>
+        <SourceButton cit={cit} />
         {cit.verified === true && (
           <span className="inline-flex items-center gap-1 text-emerald-400"><ShieldCheck size={11} />verbatim in source PDF p.{cit.verified_pages?.join(', ')}</span>
         )}

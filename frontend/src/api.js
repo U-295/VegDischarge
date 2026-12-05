@@ -24,5 +24,12 @@ export const api = {
   ragSearch: (q, k = 6) => req('GET', `/rag/search?q=${encodeURIComponent(q)}&k=${k}`),
   explain: (id, lang = 'en') => req('GET', `/cases/${id}/explain?lang=${lang}`),
   aiStatus: () => req('GET', '/ai/status'),
+  ragPage: (doc, page, quote) => req('GET', `/rag/page?doc=${encodeURIComponent(doc)}&page=${page}${quote ? `&quote=${encodeURIComponent(quote)}` : ''}`),
+  caseFile: (id) => req('GET', `/cases/${id}/file`),
+  createCase: (body) => req('POST', '/cases', body),
+  addLine: (id, body) => req('POST', `/cases/${id}/bill/lines`, body),
+  removeLine: (id, code) => req('DELETE', `/cases/${id}/bill/lines/${encodeURIComponent(code)}`),
+  addDoc: (id, body) => req('POST', `/cases/${id}/documents`, body),
+  removeDoc: (id, index) => req('DELETE', `/cases/${id}/documents/${index}`),
   housekeepingDone: (id) => req('POST', `/cases/${id}/housekeeping/done`, { by: 'Housekeeping team' }),
 }

@@ -14,6 +14,14 @@ Under IRDAI's Master Circular on Health Insurance Business (29 May 2024, para 16
 
 **AI agents read and write; rules decide, retrieval proves, people approve.** Refunds, audit verdicts and bed allocation come from rules and arithmetic. LLM output is only ever a proposal: its quotes are verified against the IRDAI PDFs, its tasks are limited to documents and tests that exist for the case, and any amount it writes must match the bill. Without a Groq key every AI step falls back to a deterministic version, so the demo never depends on the network.
 
+## Show your work
+
+Judges can check every step in the dashboard:
+
+- **Source viewer.** Every citation and AI quote has a *view source page* button. It opens the IRDAI page text with the quote highlighted, plus *Open original PDF at p.N*. The highlight uses the same check as the audit.
+- **Case file.** The itemised bill is checked live against the rules. Flagged lines are highlighted (report missing, patient pays, subsumed, look-alike), with the IRDAI checklist for the claim and a preview of each attached document. The previews are generated from the synthetic case record and are labelled as demo data.
+- **Live input.** Before sign-off you can add or remove bill lines and documents, or admit a new test patient from a template (surgical, medical, PM-JAY). The audit then runs on exactly what was typed. Insurer queries are free text.
+
 ## Repository
 
 | Path | Contents |

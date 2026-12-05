@@ -12,6 +12,9 @@ import {
   AuditPanel, CaseKpis, ClaimPanel, DepartmentCards, HousekeepingPanel, SignOffPanel, Stepper,
 } from './components/CasePanels'
 import { STATUS } from './format'
+import SourceViewer from './components/SourceViewer'
+import CaseFile from './components/CaseFile'
+import NewCase from './components/NewCase'
 
 function HeaderKpi({ icon: Icon, label, value, tone }) {
   return (
@@ -84,8 +87,10 @@ export default function App() {
       const d = await fn()
       if (d?.id === selectedRef.current) setDetail(d)
       await refresh()
+      return true
     } catch (e) {
       setError(e.message)
+      return false
     } finally {
       setBusyKey(null)
     }
@@ -142,6 +147,12 @@ export default function App() {
       <main className="grid min-h-0 flex-1 content-start grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_350px] xl:content-stretch xl:overflow-hidden">
         <aside className="flex flex-col gap-4 scroll-thin xl:min-h-0 xl:overflow-y-auto">
           <WardList cases={cases} selected={selected} onSelect={setSelected} now={now} />
+          <NewCase busy={busyKey === 'new-case'} onCreate={(body) => act('new-case', async () => {
+            const d = await api.createCase(body)
+            selectedRef.current = d.id
+            setSelected(d.id)
+            return d
+          })} />
           <EventFeed events={events} filter={null} connected={connected} />
         </aside>
 
@@ -162,6 +173,7 @@ export default function App() {
               </div>
               <Stepper c={c} />
               <CaseKpis c={c} now={now} />
+              <CaseFile c={c} busyKey={busyKey} onAct={act} />
               {c.status === 'admitted' && (
                 <SignOffPanel c={c} busy={busyKey === 'signoff'} onSignOff={() => act('signoff', () => api.signOff(c.id))} />
               )}
@@ -194,6 +206,7 @@ export default function App() {
           <Rulebook />
         </aside>
       </main>
+      <SourceViewer />
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BookOpenText, Search } from 'lucide-react'
 import { api } from '../api'
 import { Card, Chip } from './ui'
+import { SourceButton } from './SourceViewer'
 
 const EXAMPLES = ['final authorization three hours', 'gloves mask optional items', 'documents to be submitted', 'NHCX onboarding']
 
@@ -47,6 +48,7 @@ export default function Rulebook() {
                 <Chip tone={r.kind === 'rule' ? 'emerald' : 'slate'}>{r.kind === 'rule' ? `rule ${r.rule_ids[0]}` : 'clause'}</Chip>
                 <span className="text-violet-300">{r.doc_id} · p.{r.page_start}{r.page_end !== r.page_start ? `–${r.page_end}` : ''}</span>
                 <span className="ml-auto font-mono text-[10px] text-slate-500">{r.score}</span>
+                <SourceButton cit={{ doc_id: r.doc_id, page: r.page_start }} label="open" />
               </div>
               <p className="text-slate-300">{highlight(r.snippet, res.query)}</p>
             </li>
