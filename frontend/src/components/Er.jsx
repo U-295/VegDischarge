@@ -11,7 +11,7 @@ const BED_STYLE = {
 
 export function BedBoard({ beds, cases, er, now }) {
   return (
-    <Card title="Bed board" icon={BedDouble}>
+    <Card title="Bed board" subtitle="Live ward bed status" icon={BedDouble} tone="teal">
       <div className="grid grid-cols-2 gap-2">
         {beds.map((b) => {
           const st = BED_STYLE[b.status] || BED_STYLE.occupied
@@ -43,7 +43,7 @@ export function ErQueue({ er }) {
   const waiting = er.filter((p) => p.status === 'waiting')
   const assigned = er.filter((p) => p.status === 'assigned')
   return (
-    <Card title="ER casualty queue" icon={Siren} right={<span className="text-xs text-rose-300">{waiting.length} waiting for a bed</span>}>
+    <Card title="ER casualty queue" icon={Siren} tone="rose" right={<span className="text-xs text-rose-300">{waiting.length} waiting for a bed</span>}>
       <ul className="space-y-1.5">
         {[...assigned, ...waiting].map((p) => (
           <li key={p.id} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${p.status === 'assigned' ? 'bg-emerald-500/10 ring-1 ring-emerald-500/40' : 'bg-slate-800/40'}`}>
@@ -70,7 +70,7 @@ export function AllocationExplainer({ er }) {
   if (!last) return null
   const r = last.assignment_reason
   return (
-    <Card title={`Why ${last.name}?`} icon={Trophy} accent="border-emerald-500/40">
+    <Card title={`Why ${last.name}?`} subtitle="Agent 3 · deterministic score, shown in full" icon={Trophy} tone="emerald" accent="border-emerald-500/30">
       <table className="w-full text-xs">
         <thead className="text-slate-500">
           <tr><th className="text-left font-normal">Patient</th><th className="font-normal">Triage</th><th className="font-normal">Wait</th><th className="text-right font-normal">Score</th></tr>

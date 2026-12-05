@@ -8,13 +8,13 @@ const DOT = {
   'audit.completed': 'bg-violet-400', 'audit.fix_applied': 'bg-violet-400', 'claim.submitted': 'bg-amber-400',
   'claim.approved': 'bg-emerald-400', 'claim.query': 'bg-rose-500', 'bed.release_countdown': 'bg-teal-400',
   'housekeeping.dispatched': 'bg-teal-400', 'bed.sanitized': 'bg-teal-400', 'bed.locked': 'bg-emerald-400',
-  'irdai.tat_breached': 'bg-rose-500',
+  'irdai.tat_breached': 'bg-rose-500', 'ai.query_tasks': 'bg-fuchsia-400 shadow-[0_0_6px] shadow-fuchsia-400',
 }
 
 export default function EventFeed({ events, filter, connected }) {
   const list = events.filter((e) => !filter || !e.case_id || e.case_id === filter).slice(-60).reverse()
   return (
-    <Card title="Live agent feed" icon={Activity} className="flex min-h-0 flex-col"
+    <Card title="Live agent feed" icon={Activity} tone="sky" className="flex min-h-0 flex-col"
       right={<span className={`flex items-center gap-1.5 text-[11px] ${connected ? 'text-emerald-400' : 'text-rose-400'}`}>
         <span className={`h-2 w-2 rounded-full ${connected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'}`} />{connected ? 'SSE live' : 'reconnecting'}
       </span>}>

@@ -8,11 +8,11 @@ Under IRDAI's Master Circular on Health Insurance Business (29 May 2024, para 16
 
 1. **Doctor sign-off** starts the clock (T = 0).
 2. **Agent 1: parallel clearance.** A LangGraph fan-out alerts Nursing, Pharmacy and Billing at once. Each confirms with one tap and escalates after 15 minutes.
-3. **Agent 2: maker-checker audit.** IRDAI rules decide each finding. A RAG checker verifies every citation word for word against the IRDAI PDFs.
+3. **Agent 2: maker-checker audit.** IRDAI rules decide each finding. A RAG checker verifies every citation word for word against the IRDAI PDFs. An LLM agent (Groq) proposes how to classify look-alike bill items, turns insurer queries into tasks and writes a patient bill note in English or Hindi.
 4. **NHCX claim.** A FHIR R4 claim bundle is generated and a live 3-hour IRDAI countdown starts.
 5. **Agent 3: ER unblock.** Housekeeping is dispatched and the clean bed is locked for the highest-priority ER patient, using a fixed published formula.
 
-**Every decision is deterministic.** Refunds, audit verdicts and bed allocation come from rules and arithmetic, never from an LLM guess.
+**AI agents read and write; rules decide, retrieval proves, people approve.** Refunds, audit verdicts and bed allocation come from rules and arithmetic. LLM output is only ever a proposal: its quotes are verified against the IRDAI PDFs, its tasks are limited to documents and tests that exist for the case, and any amount it writes must match the bill. Without a Groq key every AI step falls back to a deterministic version, so the demo never depends on the network.
 
 ## Repository
 
@@ -31,6 +31,7 @@ Under IRDAI's Master Circular on Health Insurance Business (29 May 2024, para 16
 # backend
 cd backend
 python -m venv .venv; .venv\Scripts\pip install -r requirements.txt
+copy .env.example .env   # then put your GROQ_API_KEY in backend\.env (optional, gitignored)
 $env:VEG_ESCALATION_AFTER_SECONDS = "45"; .venv\Scripts\python -m uvicorn app.main:app --port 8000
 
 # frontend (second terminal)

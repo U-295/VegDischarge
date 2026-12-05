@@ -28,8 +28,12 @@ Open http://localhost:5173. Vite proxies `/api` to `http://127.0.0.1:8000`. Best
 1. **Approve discharge.** Three cards appear at once (fan-out).
 2. Confirm **Pharmacy** and **Billing**. Leave Nursing until it turns red (**Escalated L1**), then confirm it.
 3. The audit **blocks**: LFT is billed but its report is missing (IRDAI citation shown). Gloves move to patient-payable; admission kit, gauze and misc charges are stripped.
-4. **Attach LFT report.** The re-audit passes in about 1 ms, the FHIR bundle is generated and the 3-hour IRDAI ring starts.
-5. **Approve final authorization.** The bed goes to *Cleaning* with a countdown.
-6. **Mark sanitized.** Bed W3-12 is locked for Lakshmi Rao (ORANGE). The "Why?" table shows the score breakdown.
+4. Under "Abdominal belt", the **AI suggestion** proposes IRDAI List I *Abdominal binder*, with a quote verified on PDF p.27. Click **Accept suggestion**. Show the **Patient bill note** and switch it to हिन्दी.
+5. **Attach LFT report.** The re-audit passes in milliseconds, the FHIR bundle is generated and the 3-hour IRDAI ring starts.
+6. Click **Use a sample query**, then **Raise query**. The AI agent turns it into tasks (USG report, doctor's justification), each with a one-click attach. Attach one; the claim is resubmitted.
+7. **Approve final authorization.** The bed goes to *Cleaning* with a countdown.
+8. **Mark sanitized.** Bed W3-12 is locked for Lakshmi Rao (ORANGE). The "Why?" table shows the score breakdown.
+
+The header pill shows whether the AI agents are live on Groq or running on the rules fallback.
 
 Use **Reset demo** (top right) between runs.

@@ -22,5 +22,7 @@ export const api = {
   auditFix: (id, body) => req('POST', `/cases/${id}/audit/fix`, body),
   insurer: (id, decision, note) => req('POST', `/cases/${id}/insurer/decision`, { decision, note }),
   ragSearch: (q, k = 6) => req('GET', `/rag/search?q=${encodeURIComponent(q)}&k=${k}`),
+  explain: (id, lang = 'en') => req('GET', `/cases/${id}/explain?lang=${lang}`),
+  aiStatus: () => req('GET', '/ai/status'),
   housekeepingDone: (id) => req('POST', `/cases/${id}/housekeeping/done`, { by: 'Housekeeping team' }),
 }

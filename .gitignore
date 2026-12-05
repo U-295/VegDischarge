@@ -11,3 +11,7 @@ frontend/dist/
 
 # Local tool settings
 .claude/settings.local.json
+
+# Secrets
+.env
+**/.env

@@ -4,7 +4,7 @@ import { STATUS, clock, secondsSince } from '../format'
 
 export default function WardList({ cases, selected, onSelect, now }) {
   return (
-    <Card title="Ward Discharges" icon={BedDouble} right={<span className="text-xs text-slate-500">{cases.length} today</span>}>
+    <Card title="Ward discharges" icon={BedDouble} tone="emerald" right={<span className="text-xs text-slate-500">{cases.length} today</span>}>
       <ul className="-mx-2 space-y-1.5">
         {cases.map((c) => {
           const st = STATUS[c.status] || { label: c.status, tone: 'slate' }
@@ -14,7 +14,7 @@ export default function WardList({ cases, selected, onSelect, now }) {
             <li key={c.id}>
               <button
                 onClick={() => onSelect(c.id)}
-                className={`w-full rounded-lg px-3 py-2.5 text-left transition ${active ? 'bg-slate-800 ring-1 ring-emerald-500/50' : 'hover:bg-slate-800/60'}`}
+                className={`w-full rounded-lg px-3 py-2.5 text-left transition ${active ? 'bg-gradient-to-r from-emerald-500/15 to-cyan-500/5 ring-1 ring-emerald-400/40 shadow-lg shadow-emerald-500/5' : 'hover:bg-white/[0.04]'}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-medium text-slate-100">{c.patient_name}</span>

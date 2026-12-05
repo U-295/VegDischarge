@@ -42,7 +42,7 @@ Live feed: `GET /api/events/stream` (SSE). Reset: `POST /api/demo/reset`.
 
 ## Design rules
 
-- **Deterministic decisions only.** Refunds and invoices are arithmetic, audit verdicts come from `rules/irdai.yaml`, and bed allocation is a fixed score (triage weight + 0.25 × minutes waited).
+- **Deterministic decisions only.** Refunds and invoices are arithmetic, audit verdicts come from `rules/irdai.yaml`, and bed allocation is a fixed score (triage weight + 0.25 × minutes waited). The LLM agents only propose; a person applies a proposal.
 - **Every audit finding carries a verbatim IRDAI citation** (document, clause, page).
 - `workflow_events` is an append-only audit trail and also feeds the SSE stream.
 
@@ -63,6 +63,23 @@ An embedding or pgvector backend can sit behind the same `Retriever.search()` in
 Endpoints: `GET /api/rag/search?q=…`, `GET /api/rag/verify?doc=…&quote=…`, `GET /api/rag/stats`.
 To rebuild the index after changing the rules or PDFs: `python scripts/build_irdai_chunks.py` (run from the project root).
 
+## AI agents (Groq, optional)
+
+`app/llm/client.py` calls Groq (default model `openai/gpt-oss-120b`, strict JSON-schema output) and returns `None` on any failure.
+`app/agents/ai.py` holds the three agents. Each has a deterministic fallback with the same output shape (`source: "rules"`).
+
+| Agent | What the LLM does | How its output is checked |
+|---|---|---|
+| Look-alike triage | Reads the retrieved IRDAI passages and proposes patient-payable / remove from claim / keep, with a quote | Must pick one of the retrieved candidate items; the list decides the verdict; the quote is verified on the PDF page. An unverified proposal cannot be applied. Billing accepts it in the fix step (`reclassify` in `POST /audit/fix`). |
+| Insurer query | Turns the insurer's free-text query into department tasks | Document types come from a fixed list; test codes must be on the bill. Tasks appear on the fix step with one-click attach buttons. |
+| Patient bill note | Writes a short note in English or Hindi (`GET /api/cases/{id}/explain?lang=hi`) | Amounts come from the audit. Any number of 100 or more in the text must match a bill amount, or the template is used. |
+
+Bill lines and insurer notes are untrusted text: they are wrapped in tags, the model is told to ignore instructions inside them, and every output field is validated again.
+
+Setup: `copy .env.example .env` and set `GROQ_API_KEY` (the file is gitignored). `GET /api/ai/status` shows whether the LLM is live.
+Optional settings: `VEG_LLM_MODEL`, `VEG_LLM_TIMEOUT_SECONDS` (default 20), `VEG_LLM_ENABLED=0` to force the fallback.
+Tests never call the network: `tests/conftest.py` turns the LLM off and `tests/test_ai.py` stubs the model, including a made-up quote, an invented test and a wrong amount.
+
 ## Tests
 
 ```powershell
@@ -73,3 +90,4 @@ To rebuild the index after changing the rules or PDFs: `python scripts/build_ird
 
 - Validate the FHIR bundle against the NRCeS NHCX profiles.
 - Add PM-JAY HBP package rules once the NHA package file is in `docs/pmjay/`.
+- Build a small labelled set of look-alike bill lines and insurer queries to measure the LLM agents against the fallback.

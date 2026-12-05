@@ -1,14 +1,5 @@
 """End-to-end test of the 3-minute stage demo, run against the real API."""
-import os
-import tempfile
-import time
-
-_tmp = tempfile.mkdtemp(prefix="veg-test-")
-os.environ.update({
-    "VEG_DATA_DIR": _tmp,
-    "VEG_ESCALATION_AFTER_SECONDS": "1",
-    "VEG_WATCHDOG_INTERVAL_SECONDS": "0.2",
-})
+import time  # test env (temp data dir, 1 s SLA, LLM off) is set in conftest.py
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -80,17 +71,31 @@ def test_full_demo_flow(client):
     lft = blocking[0]["citation"]
     assert lft["verified"] and 128 in lft["verified_pages"] and lft["evidence"]
     assert case["pending"]["step"] == "audit_fix"
+    # AI agent (rules fallback here) proposes a classification whose quote is verified on the PDF
+    prop = review[0]["ai"]
+    assert prop["verified"] and prop["applicable"] and prop["item"] == "ABDOMINAL BINDER"
+    assert case["pending"]["ai_proposals"][0]["line_code"] == "CON-ABB"
+    # an unverified / made-up reclassification is ignored by the workflow
+    bogus = {"line_code": "PF-SURG", "list": "I", "n": 1}
 
-    # fix: attach the LFT report -> re-audit passes -> claim submitted
+    # fix: attach the LFT report + accept the AI proposal -> re-audit passes -> claim submitted
     case = ok(client.post(f"/api/cases/{cid}/audit/fix", json={
-        "attachments": [{"type": "investigation_report", "name": "LFT report", "test_code": "LFT"}]}))
+        "attachments": [{"type": "investigation_report", "name": "LFT report", "test_code": "LFT"}],
+        "reclassify": [{"line_code": "CON-ABB", "list": prop["list"], "n": prop["n"]}, bogus]}))
     assert case["audits"][-1]["passed"] is True
+    reclassed = [f for f in case["audits"][-1]["findings"] if f.get("reclassified")]
+    assert [f["line_code"] for f in reclassed] == ["CON-ABB"]
+    assert not any(f["severity"] == "review" for f in case["audits"][-1]["findings"])
+    # patient-facing note: amounts come from the audit, fallback template in tests
+    note = ok(client.get(f"/api/cases/{cid}/explain", params={"lang": "hi"}))
+    assert note["lang"] == "hi" and note["totals"] == {k: case["audits"][-1]["summary"][k]
+                                                       for k in ("claim_amount", "patient_payable", "removed_amount")}
     assert case["status"] == "awaiting_insurer"
     assert case["irdai_clock"]["seconds_left"] > 3 * 3600 - 60
     bundle = ok(client.get(f"/api/cases/{cid}/fhir"))
     claim = next(e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "Claim")
     codes = {i["productOrService"]["coding"][0]["code"] for i in claim["item"]}
-    assert "CON-GLV" not in codes and "CON-ADK" not in codes and "PH-RET" in codes
+    assert "CON-GLV" not in codes and "CON-ADK" not in codes and "CON-ABB" not in codes and "PH-RET" in codes
     expected_total = round(sum(i["net"]["value"] for i in claim["item"]), 2)
     assert claim["total"]["value"] == expected_total
 
@@ -125,6 +130,9 @@ def test_clean_case_passes_first_time_and_query_loop(client):
     # insurer query sends it back to the fix gate, then resubmits
     case = ok(client.post(f"/api/cases/{cid}/insurer/decision", json={"decision": "query", "note": "Need X-ray film"}))
     assert case["pending"]["step"] == "audit_fix" and case["pending"]["reason"] == "insurer_query"
+    tasks = case["pending"]["query"]["tasks"]                           # AI agent turned the note into tasks
+    assert {"doc_type": "investigation_report", "test_code": "CXR"}.items() <= tasks[0].items()
+    assert "ai.query_tasks" in event_types(client, cid)
     case = ok(client.post(f"/api/cases/{cid}/audit/fix", json={
         "attachments": [{"type": "investigation_report", "name": "Chest X-ray images", "test_code": "CXR"}]}))
     assert case["status"] == "awaiting_insurer"
@@ -149,3 +157,5 @@ def test_rag_endpoints(client):
     assert res["results"][0]["doc_id"] == "MC_HEALTH_2024"
     assert ok(client.get("/api/rag/verify", params={"doc": "MC_HEALTH_2024", "quote": "within three hours"}))["verified"]
     assert ok(client.get("/api/rag/stats"))["chunks"] > 500
+    st = ok(client.get("/api/ai/status"))
+    assert st["provider"] == "groq" and st["enabled"] is False

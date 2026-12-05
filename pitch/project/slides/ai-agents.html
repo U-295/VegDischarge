@@ -1,0 +1,29 @@
+<section id="ai-agents" class="dark" data-transition="fade">
+<p class="eyebrow">AI agents · Groq LLM inside Agent 2</p>
+<h2 class="title">The LLM reads and writes. It never decides.</h2>
+<div class="row mt-56 grow">
+<div class="card rise" style="--i:1">
+<x-icon name="MagnifyingGlass" class="card-icon"></x-icon>
+<h3 class="card-h">Look-alike bill items</h3>
+<p class="card-p">Reads the retrieved IRDAI passages and proposes: patient pays, remove from claim, or keep.</p>
+<p class="card-tag">Checked by</p>
+<p class="card-p em">Quote verified on the PDF page. Unverified means it can’t be applied. Billing clicks Accept.</p>
+</div>
+<div class="card rise" style="--i:2">
+<x-icon name="ChatCircleText" class="card-icon"></x-icon>
+<h3 class="card-h">Insurer queries</h3>
+<p class="card-p">Turns free-text TPA queries into department tasks with one-click attach buttons.</p>
+<p class="card-tag">Checked by</p>
+<p class="card-p em">Only real document types, and only tests that are on this bill.</p>
+</div>
+<div class="card rise" style="--i:3">
+<x-icon name="Translate" class="card-icon"></x-icon>
+<h3 class="card-h">Patient bill note</h3>
+<p class="card-p">Explains what the patient pays and why, in English or Hindi.</p>
+<p class="card-tag">Checked by</p>
+<p class="card-p em">Every amount in the text must match the bill, or a template is used.</p>
+</div>
+</div>
+<p class="note mt-40">No key or no network? Each agent falls back to a deterministic version with the same output, so the demo never breaks on stage.</p>
+<aside>This is the answer to "where's the AI?". We use an LLM (Groq, gpt-oss-120b) exactly where language is the problem: messy bill descriptions, free-text insurer queries, and explaining a bill to a patient. Each output is a proposal with a hard check behind it. Show the tests line if asked: we test a made-up quote, an invented test and a wrong amount, and all three are rejected.</aside>
+</section>

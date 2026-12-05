@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import {
   AlertTriangle, BadgeCheck, Eye, ShieldCheck, ShieldQuestion, Ban, BedDouble, CheckCircle2, ClipboardCheck, Download, FileJson, FilePlus2,
-  FileSearch, Info, Pill, Receipt, Send, ShieldAlert, Sparkles, Stethoscope, Timer, Undo2, UserRoundCheck, Wand2,
+  FileSearch, Info, Pill, Bot, Zap, MessageSquareWarning, Receipt, Send, ShieldAlert, Sparkles, Stethoscope, Timer, Undo2, UserRoundCheck, Wand2,
 } from 'lucide-react'
 import { Button, Card, Chip, Ring, Stat } from './ui'
+import { AiProposal, QueryTasks } from './Ai'
 import { clock, inr, minutes, secondsSince, secondsUntil, ts } from '../format'
 
 /* ─────────────────────────── Stepper ─────────────────────────── */
@@ -27,20 +28,32 @@ function stepState(c) {
 }
 
 export function Stepper({ c }) {
+  const steps = stepState(c)
+  const TONE = {
+    done: 'bg-gradient-to-br from-emerald-300 to-cyan-400 text-slate-950 ring-emerald-300/50',
+    active: 'bg-sky-500/15 text-sky-200 ring-sky-400 glow-ring',
+    blocked: 'bg-rose-500/20 text-rose-200 ring-rose-400 pulse-ring',
+    todo: 'bg-slate-900 text-slate-500 ring-slate-700',
+  }
+  const LABEL = { done: 'text-emerald-200', active: 'text-sky-100', blocked: 'text-rose-200', todo: 'text-slate-500' }
   return (
-    <ol className="grid grid-cols-5 gap-2">
-      {stepState(c).map((s, i) => {
-        const tone = { done: 'border-emerald-500/60 bg-emerald-500/10 text-emerald-300',
-          active: 'border-sky-400/70 bg-sky-500/10 text-sky-200 shadow-[0_0_20px_-6px] shadow-sky-500/60',
-          blocked: 'border-rose-500/70 bg-rose-500/10 text-rose-200 pulse-ring',
-          todo: 'border-slate-800 bg-slate-900/60 text-slate-500' }[s.state]
+    <ol className="grid grid-cols-5 rounded-2xl border border-white/[0.07] bg-gradient-to-b from-slate-900/80 to-slate-950/80 px-2 py-4 shadow-2xl shadow-black/30 backdrop-blur-xl">
+      {steps.map((s, i) => {
         const Icon = s.state === 'done' ? CheckCircle2 : s.state === 'blocked' ? AlertTriangle : s.icon
+        const prevDone = i > 0 && steps[i - 1].state === 'done'
         return (
-          <li key={s.key} className={`rounded-xl border px-3 py-2.5 transition ${tone}`}>
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide opacity-80">
-              <span className="font-mono">{i + 1}</span>{s.agent && <span>· {s.agent}</span>}
-            </div>
-            <div className="mt-1 flex items-center gap-2 text-sm font-medium"><Icon size={16} />{s.label}</div>
+          <li key={s.key} className="relative flex flex-col items-center px-1 text-center">
+            {i > 0 && (
+              <span className={`absolute right-1/2 top-5 h-0.5 w-full -translate-y-1/2 rounded ${prevDone
+                ? 'bg-gradient-to-r from-emerald-400 to-cyan-400' : 'bg-slate-700/70'}`} />
+            )}
+            <span className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full ring-2 transition ${TONE[s.state]}`}>
+              <Icon size={18} strokeWidth={2.2} />
+            </span>
+            <span className={`mt-2 text-[13px] font-semibold leading-tight ${LABEL[s.state]}`}>{s.label}</span>
+            <span className="mt-0.5 h-4 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              {s.agent ? <span className={s.state === 'todo' ? '' : 'text-gradient'}>{s.agent}</span> : `Step ${i + 1}`}
+            </span>
           </li>
         )
       })}
@@ -56,13 +69,13 @@ export function CaseKpis({ c, now }) {
   const lastAudit = c.audits?.at(-1)
   return (
     <div className="grid grid-cols-4 gap-2">
-      <Stat label="Internal file prep" value={prep == null ? '—' : clock(prep)} sub="was 3–4 h · target 15–25 min"
+      <Stat icon={Timer} label="Internal file prep" value={prep == null ? '—' : clock(prep)} sub="was 3–4 h · target 15–25 min"
         tone={t.submitted_at ? 'text-emerald-300' : 'text-sky-300'} />
-      <Stat label="Audit time" value={lastAudit ? `${lastAudit.duration_ms} ms` : '—'} sub="target < 10 s"
-        tone="text-violet-300" />
-      <Stat label="Audit runs" value={c.audits?.length ?? 0} sub={lastAudit ? (lastAudit.passed ? 'last: passed' : 'last: blocked') : 'not run'}
+      <Stat icon={Zap} label="Rules + RAG audit" value={lastAudit ? `${lastAudit.duration_ms} ms` : '—'}
+        sub={lastAudit?.summary?.ai_proposals ? `+ AI agent ${lastAudit.summary.ai_ms} ms` : 'target < 10 s'} tone="text-violet-300" />
+      <Stat icon={FileSearch} label="Audit runs" value={c.audits?.length ?? 0} sub={lastAudit ? (lastAudit.passed ? 'last: passed' : 'last: blocked') : 'not run'}
         tone={lastAudit && !lastAudit.passed ? 'text-rose-300' : 'text-slate-100'} />
-      <Stat label="Sign-off → ER handover" value={handover == null ? '—' : clock(handover)} sub="was 3–5 h ER wait"
+      <Stat icon={BedDouble} label="Sign-off → ER handover" value={handover == null ? '—' : clock(handover)} sub="was 3–5 h ER wait"
         tone="text-emerald-300" />
     </div>
   )
@@ -71,7 +84,7 @@ export function CaseKpis({ c, now }) {
 /* ─────────────────────────── Step 1 ─────────────────────────── */
 export function SignOffPanel({ c, onSignOff, busy }) {
   return (
-    <Card title="Step 1 · Doctor discharge sign-off" icon={Stethoscope} accent="border-sky-500/40">
+    <Card title="Step 1 · Doctor discharge sign-off" subtitle="One click starts every department at once" icon={Stethoscope} tone="sky" accent="border-sky-500/30">
       <div className="grid grid-cols-[1fr_auto] items-center gap-6">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
           {[['Patient', `${c.patient_name} · ${c.age}${c.sex}`], ['UHID', c.uhid], ['Diagnosis', `${c.diagnosis} (${c.icd10})`],
@@ -144,7 +157,7 @@ export function DepartmentCards({ c, now, onConfirm, busyKey }) {
   if (c.timeline.clearance_done_at && !expanded) {
     const total = (ts(c.timeline.clearance_done_at) - ts(c.timeline.signoff_at)) / 1000
     return (
-      <Card title="Step 2 · Parallel department clearance" icon={ClipboardCheck}
+      <Card title="Step 2 · Parallel department clearance" subtitle="Agent 1 · LangGraph fan-out, barrier join, auto-escalation" icon={ClipboardCheck} tone="sky"
         right={<button onClick={() => setExpanded(true)} className="text-xs text-slate-400 hover:text-slate-200">show details</button>}>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Chip tone="emerald"><BadgeCheck size={12} />Barrier passed in {clock(total)}</Chip>
@@ -163,7 +176,7 @@ export function DepartmentCards({ c, now, onConfirm, busyKey }) {
     )
   }
   return (
-    <Card title="Step 2 · Parallel department clearance" icon={ClipboardCheck}
+    <Card title="Step 2 · Parallel department clearance" subtitle="Agent 1 · LangGraph fan-out, barrier join, auto-escalation" icon={ClipboardCheck} tone="sky"
       right={c.timeline.clearance_done_at
         ? <button onClick={() => setExpanded(false)} className="text-xs text-slate-400 hover:text-slate-200">collapse</button>
         : <span className="text-xs text-slate-400">LangGraph fan-out → barrier join</span>}>
@@ -177,7 +190,7 @@ export function DepartmentCards({ c, now, onConfirm, busyKey }) {
           const escalated = t.escalation_level > 0
           const done = t.status === 'confirmed'
           return (
-            <div key={dept} className={`flex flex-col rounded-lg border p-3 transition ${done ? 'border-emerald-500/50 bg-emerald-500/5' : escalated ? 'border-rose-500/60 bg-rose-500/5' : 'border-slate-700 bg-slate-800/30'}`}>
+            <div key={dept} className={`flex flex-col rounded-lg border p-3 transition ${done ? 'border-emerald-500/50 bg-emerald-500/5' : escalated ? 'border-rose-500/60 bg-rose-500/5' : 'border-white/[0.07] bg-white/[0.02]'}`}>
               <div className="mb-2 flex items-center justify-between">
                 <span className={`flex items-center gap-2 text-sm font-semibold ${m.color}`}><m.icon size={16} />{m.label}</span>
                 {done ? <Chip tone="emerald"><BadgeCheck size={12} />Cleared</Chip>
@@ -282,7 +295,7 @@ function AttachForm({ onSubmit, busy }) {
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   return (
-    <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-800/40 p-3">
+    <div className="flex flex-wrap items-end gap-2 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/5">
       <label className="text-xs text-slate-400">Document
         <select value={type} onChange={(e) => setType(e.target.value)} className="mt-1 block rounded bg-slate-900 px-2 py-1 text-sm text-slate-200 ring-1 ring-slate-700">
           {['investigation_report', 'discharge_summary', 'ot_notes', 'implant_invoice', 'kyc', 'claim_form', 'photo_id', 'admission_rx', 'mlr_fir'].map((t) => <option key={t}>{t}</option>)}
@@ -316,7 +329,7 @@ export function AuditPanel({ c, onFix, busyKey }) {
   const isLatest = run === audits.at(-1)
 
   return (
-    <Card title="Step 3 · RAG maker-checker pre-submission audit" icon={FileSearch}
+    <Card title="Step 3 · Maker-checker audit" subtitle="Agent 2 · rules decide, retrieval proves, AI suggests, people approve" icon={FileSearch} tone="violet"
       accent={run.passed ? 'border-emerald-500/40' : 'border-rose-500/50'}
       right={
         <div className="flex items-center gap-2">
@@ -329,22 +342,26 @@ export function AuditPanel({ c, onFix, busyKey }) {
           {sm.citations > 0 && (
             <Chip tone={sm.citations_verified === sm.citations ? 'emerald' : 'amber'}><ShieldCheck size={12} />{sm.citations_verified}/{sm.citations} citations verified</Chip>
           )}
+          {sm.ai_proposals > 0 && <Chip tone="fuchsia"><Bot size={12} />{sm.ai_verified}/{sm.ai_proposals} AI suggestion verified</Chip>}
           <Chip tone={run.passed ? 'emerald' : 'rose'}>{run.passed ? 'PASSED' : 'BLOCKED'} · {run.duration_ms} ms</Chip>
         </div>
       }>
       {fixing && c.pending.reason === 'insurer_query' && (
-        <div className="mb-3 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200">
-          Insurer raised a query. Attach the requested document to re-audit and resubmit.
-          <div className="mt-2"><AttachForm busy={busyKey === 'fix'} onSubmit={onFix} /></div>
+        <div className="mb-4 space-y-2">
+          <QueryTasks query={c.pending.query} busy={busyKey === 'fix'} onFix={onFix} />
+          <details className="text-xs text-slate-400">
+            <summary className="cursor-pointer select-none hover:text-slate-200">Attach something else</summary>
+            <div className="mt-2"><AttachForm busy={busyKey === 'fix'} onSubmit={onFix} /></div>
+          </details>
         </div>
       )}
       <div className="grid grid-cols-[1.15fr_1fr] gap-4">
-        <ul className="max-h-[22rem] space-y-2 overflow-y-auto pr-1 scroll-thin">
+        <ul className="max-h-[30rem] space-y-2 overflow-y-auto pr-1 scroll-thin">
           {findings.map((f, i) => {
             const s = SEV[f.severity]
             const md = f.missing_doc
             return (
-              <li key={i} className={`rounded-lg border p-2.5 text-sm ${f.severity === 'block' ? 'border-rose-500/50 bg-rose-500/10' : 'border-slate-800 bg-slate-800/30'}`}>
+              <li key={i} className={`rise rounded-xl border p-3 text-sm ${f.severity === 'block' ? 'border-rose-500/40 bg-rose-500/[0.08]' : f.severity === 'review' ? 'border-violet-500/25 bg-violet-500/[0.04]' : 'border-white/[0.06] bg-white/[0.02]'}`}>
                 <div className="flex items-start justify-between gap-2">
                   <span className="flex items-start gap-2 text-slate-200"><s.icon size={15} className={`mt-0.5 shrink-0 ${s.color}`} />{f.message}</span>
                   <Chip tone={s.tone} className="shrink-0">{s.label}</Chip>
@@ -356,6 +373,12 @@ export function AuditPanel({ c, onFix, busyKey }) {
                   </div>
                 )}
                 <div className="pl-6"><Citation cit={f.citation} /></div>
+                {f.ai && (
+                  <div className="pl-6">
+                    <AiProposal p={f.ai} lineCode={f.line_code} canApply={fixing && isLatest} busy={busyKey === 'fix'} onApply={onFix} />
+                  </div>
+                )}
+                {f.reclassified && <div className="mt-1 pl-6"><Chip tone="fuchsia"><Bot size={11} />applied from AI suggestion</Chip></div>}
                 {f.severity === 'block' && fixing && isLatest && md && (
                   <div className="mt-2 flex gap-2 pl-6">
                     <Button icon={FilePlus2} busy={busyKey === 'fix'}
@@ -383,6 +406,12 @@ export function AuditPanel({ c, onFix, busyKey }) {
 }
 
 /* ─────────────────────────── Step 4 ─────────────────────────── */
+const SAMPLE_QUERY = {
+  'C-1001': 'Kindly share the USG abdomen report and a clinical justification for the 3-day stay after lap cholecystectomy.',
+  'C-1003': 'Please send the chest X-ray films and sputum culture report, and justify the 7-day HDU stay.',
+  default: 'Please share the discharge summary and the investigation reports billed.',
+}
+
 export function ClaimPanel({ c, now, onInsurer, busyKey }) {
   const [showFhir, setShowFhir] = useState(false)
   const [note, setNote] = useState('')
@@ -396,7 +425,7 @@ export function ClaimPanel({ c, now, onInsurer, busyKey }) {
   const resources = c.fhir_bundle?.entry?.map((e) => e.resource.resourceType) || []
 
   return (
-    <Card title="Step 4 · NHCX submission & IRDAI 3-hour clock" icon={Send}
+    <Card title="Step 4 · NHCX claim & IRDAI 3-hour clock" subtitle="FHIR R4 bundle · insurer decision tracked live" icon={Send} tone="amber"
       right={<Chip tone="violet">IRDAI Master Circular 2024 · para 16(a)</Chip>}>
       <div className="grid grid-cols-[auto_1fr] items-center gap-6">
         <Ring fraction={approvedIn != null ? 1 : left / total} color={color} size={136}>
@@ -418,13 +447,17 @@ export function ClaimPanel({ c, now, onInsurer, busyKey }) {
           </div>
           {clk.breached && <p className="text-xs text-rose-300">3-hour limit breached: extra hospital charges are borne by the insurer (para 16b).</p>}
           {waiting && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3.5">
               <div className="mb-2 text-[11px] uppercase tracking-wider text-amber-300/80">Simulated insurer / TPA response</div>
               <div className="flex flex-wrap gap-2">
                 <Button icon={BadgeCheck} busy={busyKey === 'insurer-approved'} onClick={() => onInsurer('approved')}>Approve final authorization</Button>
-                <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Query note…" className="min-w-0 flex-1 rounded bg-slate-900 px-2 py-1 text-sm ring-1 ring-slate-700" />
+                <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Type an insurer query…" className="min-w-0 flex-1 rounded-xl bg-slate-950/70 px-3 py-1.5 text-sm ring-1 ring-white/10 focus:outline-none focus:ring-fuchsia-400/50" />
                 <Button variant="ghost" icon={AlertTriangle} busy={busyKey === 'insurer-query'} onClick={() => onInsurer('query', note || 'Additional document required')}>Raise query</Button>
               </div>
+              <button onClick={() => setNote(SAMPLE_QUERY[c.id] || SAMPLE_QUERY.default)}
+                className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-fuchsia-300/90 hover:text-fuchsia-200">
+                <MessageSquareWarning size={12} />Use a sample query (the AI agent turns it into tasks)
+              </button>
             </div>
           )}
         </div>
@@ -446,7 +479,7 @@ export function HousekeepingPanel({ c, beds, now, onDone, busyKey }) {
   const done = task.status === 'confirmed'
   const left = done ? null : secondsUntil(task.due_at, now)
   return (
-    <Card title="Step 5 · Housekeeping & bed release" icon={BedDouble} accent={done ? 'border-emerald-500/40' : 'border-teal-500/40'}>
+    <Card title="Step 5 · Housekeeping & bed release" subtitle="Agent 3 · bed locks for the right ER patient" icon={BedDouble} tone="teal" accent={done ? 'border-emerald-500/40' : 'border-teal-500/40'}>
       <div className="flex items-center justify-between gap-4">
         <div className="text-sm">
           <div className="text-slate-200">Bed <span className="font-mono">{c.bed_id}</span> · {done ? 'sanitized' : 'terminal cleaning in progress'}</div>

@@ -17,6 +17,7 @@ import yaml
 
 from ..config import RULES_PATH
 from ..rag import checker
+from . import ai
 
 KYC_THRESHOLD = 100_000
 
@@ -68,6 +69,19 @@ def cite(source: dict[str, Any], quote: str) -> dict[str, Any]:
             "page": page, "quote": quote}
 
 
+def _reclassified(line: dict[str, Any]):
+    """A human accepted a (verified) look-alike suggestion for this line during the fix step."""
+    rc = line.get("reclass")
+    if not rc:
+        return None
+    for lst in rules()["non_payable_lists"]:
+        if lst["list"] == rc["list"]:
+            for item in lst["items"]:
+                if item["n"] == rc["n"]:
+                    return lst, item
+    return None
+
+
 def _doc_present(attachments, type_: str, test_code: str | None = None) -> bool:
     return any(a["type"] == type_ and (test_code is None or a.get("test_code") == test_code) for a in attachments)
 
@@ -80,7 +94,7 @@ def run_audit(case, invoice: dict[str, Any]) -> dict[str, Any]:
 
     # 1) Non-payable / subsumed items  (MC_STD_2020 Annexure I + para 2)
     for line in invoice["lines"]:
-        m = match_non_payable(line["description"]) if line["amount"] > 0 else None
+        m = _reclassified(line) or (match_non_payable(line["description"]) if line["amount"] > 0 else None)
         if not m:
             insurer_lines.append(line)
             continue
@@ -92,10 +106,13 @@ def run_audit(case, invoice: dict[str, Any]) -> dict[str, Any]:
             absorbed_lines.append(line)
             target = {"II": "room", "III": "procedure", "IV": "treatment"}[lst["list"]]
             action = f"Removed from claim: must be absorbed into {target} charges, not billed separately."
+        rc = line.get("reclass")
         findings.append({
             "rule_id": f"IRDAI-NPI-{lst['list']}", "severity": "warn", "auto_fixed": True,
-            "line_code": line["code"], "amount": line["amount"],
-            "message": f"'{line['description']}' matches IRDAI List {lst['list']} item '{item['item']}' (#{item['n']}).",
+            "line_code": line["code"], "amount": line["amount"], "reclassified": bool(rc),
+            "message": (f"'{line['description']}' reclassified by {rc.get('by', 'Billing')} as IRDAI List {lst['list']} item "
+                        f"'{item['item']}' (#{item['n']}), on a verified AI suggestion." if rc else
+                        f"'{line['description']}' matches IRDAI List {lst['list']} item '{item['item']}' (#{item['n']})."),
             "action": action,
             "citation": cite(lst["source"] | {"clause": f"{lst['source']['clause']} ({lst['title']}), item {item['n']}"},
                              item["item"]),
@@ -159,6 +176,17 @@ def run_audit(case, invoice: dict[str, Any]) -> dict[str, Any]:
 
     # 6) RAG checker: verify every quote against the source PDF + attach retrieved evidence
     rag_stats = checker.enrich_findings(findings)
+    rules_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+    # 7) AI agent: propose a classification for each look-alike, with a quote the checker verifies.
+    #    Proposals never change the verdict; billing applies one explicitly in the fix step.
+    t1 = time.perf_counter()
+    by_code = {l["code"]: l for l in invoice["lines"]}
+    for f in findings:
+        if f["severity"] == "review" and f.get("line_code") in by_code:
+            f["ai"] = ai.triage_lookalike(f, by_code[f["line_code"]], r)
+    ai_ms = round((time.perf_counter() - t1) * 1000, 2)
+    proposals = [f["ai"] for f in findings if f.get("ai")]
 
     blocking = [f for f in findings if f["severity"] == "block"]
     patient_amt = round(sum(l["amount"] for l in patient_lines), 2)
@@ -173,6 +201,9 @@ def run_audit(case, invoice: dict[str, Any]) -> dict[str, Any]:
         "summary": {"blocking": len(blocking), "warnings": sum(f["severity"] == "warn" for f in findings),
                     "reviews": sum(f["severity"] == "review" for f in findings),
                     "citations": rag_stats["citations"], "citations_verified": rag_stats["verified"],
+                    "ai_proposals": len(proposals), "ai_verified": sum(p["verified"] for p in proposals),
+                    "ai_source": next((p["source"] for p in proposals if p["source"] == "llm"), "rules" if proposals else None),
+                    "ai_ms": ai_ms,
                     "claim_amount": claim_amount, "patient_payable": patient_amt, "removed_amount": absorbed_amt},
-        "duration_ms": round((time.perf_counter() - t0) * 1000, 2),
+        "duration_ms": rules_ms,  # rules + RAG check; the optional LLM step is timed separately (summary.ai_ms)
     }

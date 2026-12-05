@@ -16,7 +16,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from . import watchdog
+from . import llm, watchdog
+from .agents import ai as ai_agent
 from .agents.audit import rules
 from .db import (Bed, DepartmentTask, DischargeCase, ErPatient, RagAuditLog, SessionLocal, WorkflowEvent,
                  init_db, iso, utcnow)
@@ -123,9 +124,16 @@ class Attachment(BaseModel):
     test_code: str | None = None
 
 
+class Reclassify(BaseModel):
+    line_code: str
+    list: Literal["I", "II", "III", "IV"]
+    n: int
+
+
 class AuditFixBody(BaseModel):
     attachments: list[Attachment] = []
     remove_line_codes: list[str] = []
+    reclassify: list[Reclassify] = Field([], description="Accept verified AI look-alike proposals")
     by: str | None = None
 
 
@@ -179,10 +187,11 @@ def confirm_department(case_id: str, dept: Literal["nursing", "pharmacy", "billi
 
 @app.post("/api/cases/{case_id}/audit/fix", summary="Step 3: fix blocking audit findings, then re-audit")
 def audit_fix(case_id: str, body: AuditFixBody):
-    if not body.attachments and not body.remove_line_codes:
-        raise HTTPException(422, "Provide at least one attachment or line to remove")
+    if not body.attachments and not body.remove_line_codes and not body.reclassify:
+        raise HTTPException(422, "Provide at least one attachment, line to remove or AI proposal to accept")
     workflow.resume(case_id, "audit_fix", {"attachments": [a.model_dump(exclude_none=True) for a in body.attachments],
                                            "remove_line_codes": body.remove_line_codes,
+                                           "reclassify": [r.model_dump() for r in body.reclassify],
                                            "by": body.by or "Billing desk"})
     return _detail(case_id)
 
@@ -197,6 +206,22 @@ def insurer_decision(case_id: str, body: InsurerBody):
 def housekeeping_done(case_id: str, body: ConfirmBody | None = None):
     workflow.resume(case_id, "housekeeping", {"by": (body.by if body else None) or "Housekeeping"})
     return _detail(case_id)
+
+
+@app.get("/api/cases/{case_id}/explain", summary="AI: plain-language bill note for the patient (en / hi)")
+def explain(case_id: str, lang: Literal["en", "hi"] = "en"):
+    with SessionLocal() as s:
+        c = _case_or_404(s, case_id)
+        last = s.scalars(select(RagAuditLog).where(RagAuditLog.case_id == case_id)
+                         .order_by(RagAuditLog.run_no.desc()).limit(1)).first()
+        if not last:
+            raise HTTPException(409, "No audit yet: the bill is explained after the maker-checker audit")
+        return ai_agent.explain_bill(c, last.summary, last.findings, last.run_no, lang)
+
+
+@app.get("/api/ai/status", summary="Is the LLM layer on? (Groq; deterministic fallback otherwise)")
+def ai_status():
+    return llm.status()
 
 
 @app.get("/api/cases/{case_id}/fhir", summary="Download the FHIR claim bundle")

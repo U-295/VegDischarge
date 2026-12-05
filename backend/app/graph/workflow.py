@@ -29,6 +29,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from sqlalchemy import func, select
 
+from ..agents import ai as ai_agent
 from ..agents import audit as audit_agent
 from ..agents import beds as bed_agent
 from ..agents import clearance
@@ -46,6 +47,7 @@ class DischargeState(TypedDict, total=False):
     confirmed: Annotated[list[str], operator.add]
     audit_passed: bool
     insurer_approved: bool
+    query: dict[str, Any] | None  # insurer query turned into tasks by the AI agent
 
 
 def _minutes_since(t) -> float:
@@ -166,15 +168,27 @@ def audit_fix_gate(state: DischargeState) -> dict:
     with SessionLocal() as s:
         last = _latest_audit(s, cid)
         c = s.get(DischargeCase, cid)
-        blocking = [f for f in (last.findings if last else []) if f["severity"] == "block"]
+        findings = last.findings if last else []
+        blocking = [f for f in findings if f["severity"] == "block"]
+        proposals = [{"line_code": f["line_code"], **f["ai"]} for f in findings if f.get("ai")]
         reason = "insurer_query" if c.status == "insurer_query" else "audit_blocked"
-    value = interrupt({"step": "audit_fix", "reason": reason, "blocking": blocking})
+    value = interrupt({"step": "audit_fix", "reason": reason, "blocking": blocking, "ai_proposals": proposals,
+                       "query": state.get("query") if reason == "insurer_query" else None})
 
     attach = value.get("attachments", [])
     remove = set(value.get("remove_line_codes", []))
+    # only verified AI proposals from the latest audit can be applied, and only by a person
+    applicable = {(p["line_code"], p["list"], p["n"]) for p in proposals if p.get("applicable")}
+    reclass = [r for r in value.get("reclassify", []) if (r["line_code"], r["list"], r["n"]) in applicable]
     with SessionLocal.begin() as s:
         c = s.get(DischargeCase, cid)
         c.attachments = [*c.attachments, *attach]
+        if reclass:
+            by = value.get("by", "Billing desk")
+            rc = {r["line_code"]: {"list": r["list"], "n": r["n"], "by": by} for r in reclass}
+            inv = dict(c.final_invoice)
+            inv["lines"] = [l | {"reclass": rc[l["code"]]} if l["code"] in rc else l for l in inv["lines"]]
+            c.final_invoice = inv
         if remove:
             c.invoice_lines = [l for l in c.invoice_lines if l["code"] not in remove]
             inv = dict(c.final_invoice)
@@ -183,10 +197,11 @@ def audit_fix_gate(state: DischargeState) -> dict:
             inv["net"] = round(inv["gross"] - inv["pharmacy_credit"], 2)
             c.final_invoice = inv
         c.status = "auditing"
-    parts = [f"attached {a['name']}" for a in attach] + [f"removed line {r}" for r in sorted(remove)]
+    parts = ([f"attached {a['name']}" for a in attach] + [f"removed line {r}" for r in sorted(remove)]
+             + [f"accepted AI suggestion for {r['line_code']} (List {r['list']} #{r['n']})" for r in reclass])
     emit(cid, "audit.fix_applied", f"{value.get('by', 'Billing desk')}: {'; '.join(parts) or 'no change'}. Re-running audit.",
-         attachments=attach, removed=sorted(remove))
-    return {"audit_passed": False}
+         attachments=attach, removed=sorted(remove), reclassified=reclass)
+    return {"audit_passed": False, "query": None}
 
 
 # ── Step 4: NHCX submission + IRDAI clock ────────────────────────────────
@@ -217,6 +232,7 @@ def insurer_gate(state: DischargeState) -> dict:
     cid = state["case_id"]
     value = interrupt({"step": "insurer_decision"})
     approved = value.get("decision") == "approved"
+    query = None
     with SessionLocal.begin() as s:
         c = s.get(DischargeCase, cid)
         took = _minutes_since(c.submitted_at)
@@ -224,13 +240,17 @@ def insurer_gate(state: DischargeState) -> dict:
             c.approved_at, c.status = utcnow(), "approved"
         else:
             c.status = "insurer_query"
+            query = ai_agent.interpret_query(value.get("note") or "", c)
     if approved:
         emit(cid, "claim.approved", f"Insurer granted final authorization in {took} min (IRDAI limit 180 min).",
              minutes=took, within_tat=took <= IRDAI_TAT_SECONDS / 60)
     else:
         emit(cid, "claim.query", f"Insurer raised a query after {took} min: {value.get('note', 'no details')}.",
              note=value.get("note"))
-    return {"insurer_approved": approved}
+        who = "AI agent" if query["source"] == "llm" else "Keyword rules"
+        emit(cid, "ai.query_tasks", f"{who} turned the query into {len(query['tasks'])} task(s): "
+             + "; ".join(f"{t['dept']}: {t['action']}" for t in query["tasks"]), query=query)
+    return {"insurer_approved": approved, "query": query}
 
 
 def route_insurer(state: DischargeState) -> str:

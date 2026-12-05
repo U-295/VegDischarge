@@ -1,6 +1,6 @@
 # VegDischarge-AI pitch deck
 
-17 slides (13 for the pitch, plus 3 judge Q&A appendix slides) with speaker notes in each slide's `<aside>`.
+18 slides (15 for the pitch, plus 3 judge Q&A appendix slides) with speaker notes in each slide's `<aside>`.
 
 - Live deck: https://claude.ai/artifact/4s9zs5qHZenGWUZXwnu8NC (private to its owner until shared)
 - Source: `project/deck.json` (order and sections), `project/deck.css` (theme), `project/slides/*.html`

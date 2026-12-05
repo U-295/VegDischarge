@@ -4,6 +4,12 @@ from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 PROJECT_DIR = BACKEND_DIR.parent
+
+try:  # local secrets live in backend/.env (gitignored); real env vars win
+    from dotenv import load_dotenv
+    load_dotenv(BACKEND_DIR / ".env", override=False)
+except ImportError:  # pragma: no cover
+    pass
 DATA_DIR = Path(os.getenv("VEG_DATA_DIR", BACKEND_DIR / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -19,5 +25,11 @@ IRDAI_TAT_SECONDS = int(os.getenv("VEG_IRDAI_TAT_SECONDS", str(3 * 3600)))
 HOUSEKEEPING_MINUTES = int(os.getenv("VEG_HOUSEKEEPING_MINUTES", "30"))
 PATIENT_EXIT_MINUTES = int(os.getenv("VEG_PATIENT_EXIT_MINUTES", "15"))
 WATCHDOG_INTERVAL_SECONDS = float(os.getenv("VEG_WATCHDOG_INTERVAL_SECONDS", "2"))
+
+# Optional LLM layer (Groq). Without a key every AI step uses its deterministic fallback.
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+LLM_MODEL = os.getenv("VEG_LLM_MODEL", "openai/gpt-oss-120b")
+LLM_TIMEOUT_SECONDS = float(os.getenv("VEG_LLM_TIMEOUT_SECONDS", "20"))
+LLM_ENABLED = os.getenv("VEG_LLM_ENABLED", "1") not in ("0", "false", "no")
 
 HOSPITAL = {"id": "HOSP-DEMO-01", "name": "Demo Multispeciality Hospital"}

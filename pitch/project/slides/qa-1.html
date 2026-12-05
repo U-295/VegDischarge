@@ -2,10 +2,10 @@
 <p class="eyebrow">Appendix · Judge Q&amp;A 1 of 3</p>
 <h2 class="title">AI and accuracy</h2>
 <div class="qa-grid">
-<div class="qa"><p class="qa-q">Where is the AI, if rules decide?</p><p class="qa-a">Agentic orchestration (LangGraph) runs the workflow, and retrieval verifies every citation against the official PDFs. We kept the AI where errors are caught, not where money is decided.</p></div>
+<div class="qa"><p class="qa-q">Where is the AI, if rules decide?</p><p class="qa-a">LangGraph agents run the workflow, and a Groq LLM reads look-alike items, insurer queries and writes patient notes. Rules still decide the money; every LLM output is checked.</p></div>
 <div class="qa"><p class="qa-q">How do you stop hallucinated citations?</p><p class="qa-a">Each rule carries a verbatim quote and page. The checker searches that page for the quote; all 166 match. A failed match is flagged, never shown as fact.</p></div>
 <div class="qa"><p class="qa-q">Why BM25 and not embeddings?</p><p class="qa-a">Regulatory text needs exact wording and repeatable results. BM25 is fast, explainable and deterministic. Embeddings (pgvector) are on the roadmap as an extra signal.</p></div>
-<div class="qa"><p class="qa-q">What if an item isn’t in the rulebook?</p><p class="qa-a">Exact matches only decide. Look-alikes (e.g. “abdominal belt” vs “belts”) are suggested with the clause and sent to a human for review.</p></div>
+<div class="qa"><p class="qa-q">What if an item isn’t in the rulebook?</p><p class="qa-a">The LLM proposes a class from retrieved IRDAI items, e.g. “abdominal belt” → Abdominal binder. Its quote must verify on the PDF, and billing clicks Accept.</p></div>
 </div>
-<aside>Prep sheet for the Q&amp;A round. Keep answers to 20–30 seconds. If a judge pushes on "is this really AI", lean on: agentic orchestration plus verified retrieval, with deterministic decisions as a design choice for regulated money.</aside>
+<aside>Prep sheet for the Q&amp;A round. Keep answers to 20–30 seconds. If a judge pushes on "is this really AI", point to the AI agents slide: an LLM reads and writes where language is the problem, and each output has a hard check. Deterministic decisions are a design choice for regulated money.</aside>
 </section>

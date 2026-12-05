@@ -24,7 +24,7 @@ export default function Rulebook() {
   }
 
   return (
-    <Card title="Ask the IRDAI rulebook" icon={BookOpenText} right={<span className="text-[10px] text-slate-500">BM25 · 552 chunks · 4 PDFs</span>}>
+    <Card title="Ask the IRDAI rulebook" icon={BookOpenText} tone="violet" right={<span className="text-[10px] text-slate-500">BM25 · 552 chunks · 4 PDFs</span>}>
       <form onSubmit={(e) => { e.preventDefault(); run(q) }} className="flex gap-2">
         <div className="relative flex-1">
           <Search size={14} className="absolute left-2 top-2 text-slate-500" />
