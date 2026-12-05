@@ -152,6 +152,8 @@ Turn the query into the smallest set of concrete tasks (at most 5), each owned b
 billing, nursing, pharmacy or doctor. For a document request set doc_type to the matching type; for a lab or
 imaging report use investigation_report and the bill's test_code. For a request to justify or explain care,
 assign the doctor with doc_type clinical_note. Use doc_type "none" and test_code "" when not applicable.
+"action" is one imperative sentence of 5 to 15 words that names the document, e.g. "Attach the USG abdomen report."
+Never approve, reject or change the claim yourself; you only list tasks.
 "summary" is one sentence. urgency is high if the IRDAI 3-hour discharge clock is at risk (it always runs during a query).
 {UNTRUSTED_NOTE}"""
 
@@ -178,10 +180,18 @@ def _validate_query(data: dict[str, Any], tests: dict[str, str]) -> dict[str, An
         if t.get("dept") not in DEPTS:
             continue
         doc = t.get("doc_type") if t.get("doc_type") in DOC_TYPES else None
-        code = t.get("test_code") if t.get("test_code") in tests else None
+        asked = str(t.get("test_code") or "").strip()
+        code = asked if asked in tests else None
+        action = str(t.get("action", "")).strip()[:200]
         if doc == "investigation_report" and not code:
-            doc = None  # never invent a test that isn't on the bill
-        tasks.append(_task(t["dept"], str(t.get("action", ""))[:200], doc, code, tests))
+            # never invent a test that isn't on the bill: route it to billing to check with the TPA
+            tasks.append(_task("billing", f"Insurer asked for '{asked or 'a report'}', which is not on this bill: "
+                               "confirm with the TPA before replying.", None, None, tests))
+            continue
+        task = _task(t["dept"], action, doc, code, tests)
+        if len(action.split()) < 3:  # models sometimes answer "provide": rebuild a readable action
+            task["action"] = f"Attach the {task['doc_name']}." if task["doc_name"] else "Read the insurer query and respond to the TPA."
+        tasks.append(task)
     if not tasks:
         return None
     return {"summary": str(data.get("summary", ""))[:300], "urgency": data.get("urgency", "high"), "tasks": tasks}

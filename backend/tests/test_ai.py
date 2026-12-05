@@ -84,7 +84,15 @@ def test_query_llm_cannot_invent_tests(monkeypatch):
     q = ai.interpret_query("send MRI and LFT", _case())
     assert q["source"] == "llm"
     assert q["tasks"][0]["doc_type"] is None and q["tasks"][0]["test_code"] is None   # MRI is not on the bill
+    assert "not on this bill" in q["tasks"][0]["action"] and q["tasks"][0]["dept"] == "billing"
     assert q["tasks"][1]["doc_name"] == "LFT - Liver Function Test report"
+
+
+def test_query_llm_terse_action_is_rewritten(monkeypatch):
+    stub(monkeypatch, {"summary": "s", "urgency": "high", "tasks": [
+        {"dept": "nursing", "action": "provide", "doc_type": "investigation_report", "test_code": "CXR"}]})
+    q = ai.interpret_query("x-ray please", _case())
+    assert q["tasks"][0]["action"] == "Attach the Chest X-ray report."
 
 
 AUDIT = {"clean_invoice": {"claim_amount": 60000.0, "patient_payable": 450.0, "removed_amount": 1390.0,
