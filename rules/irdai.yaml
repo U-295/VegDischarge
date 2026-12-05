@@ -1,0 +1,352 @@
+# VegDischarge-AI — IRDAI deterministic rule set
+# ------------------------------------------------------------------
+# Every rule is transcribed from the official IRDAI PDFs in docs/irdai/.
+# The rules engine decides PASS/FAIL from this file alone; RAG is only used
+# to fetch surrounding clause text for the audit-diff citation.
+# `quote` fields are verbatim extracts so the UI can cite without an LLM.
+
+version: 1
+generated: 2026-12-05
+
+sources:
+  MC_HEALTH_2024:
+    title: Master Circular on Health Insurance Business
+    ref: IRDAI/HLT/CIR/PRO/84/5/2024
+    date: 2024-05-29
+    file: docs/irdai/IRDAI_Master_Circular_Health_Insurance_2024-05-29.pdf
+    url: https://irdai.gov.in/document-detail?documentId=4942918
+  MC_HEALTH_2024_ANNEX:
+    title: Annexures to Master Circular on Health Insurance Business
+    date: 2024-05-29
+    file: docs/irdai/IRDAI_Master_Circular_Health_2024_Annexures.pdf
+  MC_STD_2020:
+    title: Master Circular on Standardization of Health Insurance Products
+    ref: IRDAI/HLT/REG/CIR/193/07/2020
+    date: 2020-07-22
+    file: docs/irdai/IRDAI_Master_Circular_Standardization_Health_2020.pdf
+  GL_STD_2016:
+    title: Guidelines on Standardization in Health Insurance
+    ref: IRDA/HLT/REG/CIR/146/07/2016
+    date: 2016-07-29
+    file: docs/irdai/IRDAI_Guidelines_Standardization_Health_2016.pdf
+    note: Superseded in most parts by MC_STD_2020; kept for lineage citations.
+  MC_TPA_2020:
+    title: Master Circular on TPA (Schedules C/D, Annexure 30)
+    ref: IRDAI/TPA/REG/CIR/130/06/2020
+    date: 2020-06-03
+    file: null   # NOT YET DOWNLOADED — holds standard discharge summary & bill formats
+    note: Referenced by MC_STD_2020; fetch if the demo needs field-level format checks.
+
+# ------------------------------------------------------------------
+# 1. Turnaround-time (TAT) rules — drive the live clocks
+# ------------------------------------------------------------------
+tat_rules:
+  - id: IRDAI-TAT-001
+    name: Cashless pre-authorization decision
+    limit_minutes: 60
+    clock_starts: insurer_receives_cashless_request
+    severity: info          # insurer-side obligation; we display it
+    source: {doc: MC_HEALTH_2024, clause: "Ch I, para 15(b)", page: 9}
+    quote: >-
+      Insurer shall decide on the request for cashless authorization immediately
+      but not more than one hour of receipt of request.
+
+  - id: IRDAI-TAT-002
+    name: Final discharge authorization
+    limit_minutes: 180
+    clock_starts: insurer_receives_discharge_authorization_request
+    severity: info
+    ui: three_hour_countdown
+    source: {doc: MC_HEALTH_2024, clause: "Ch I, para 16(a)", page: 9}
+    quote: >-
+      Insurer shall grant final authorization within three hours of the receipt of
+      discharge authorization request from the hospital. In no case, the
+      policyholder shall be made to wait to be discharged from the Hospital.
+
+  - id: IRDAI-TAT-003
+    name: Cost of insurer delay beyond 3 hours
+    trigger: tat_002_breached
+    effect: additional_hospital_charges_borne_by_insurer
+    source: {doc: MC_HEALTH_2024, clause: "Ch I, para 16(b)", page: 9}
+    quote: >-
+      If there is any delay beyond three hours, the additional amount if any
+      charged by the hospital shall be borne by the insurer from shareholder's fund.
+
+  - id: IRDAI-TAT-004
+    name: Claim intimation window
+    conditions:
+      emergency: {limit_hours: 24, relative_to: emergency_admission, or_before: discharge}
+      planned:   {lead_hours: 48, relative_to: planned_admission}
+    severity: warn
+    source: {doc: MC_STD_2020, clause: "Annexure 1 (std. product wording), 9.1", page: 128}
+    quote: >-
+      Within 24 hours from the date of emergency hospitalization required or before
+      the Insured Person's discharge from Hospital, whichever is earlier. ... At least
+      48 hours prior to admission in Hospital in case of a planned Hospitalization.
+
+# ------------------------------------------------------------------
+# 2. Claim-handling rules — shape the packet & audit messaging
+# ------------------------------------------------------------------
+claim_rules:
+  - id: IRDAI-CLM-001
+    name: Hospital supplies documents, not the patient
+    implication: Discharge packet must be complete at hospital side before submission.
+    source: {doc: MC_HEALTH_2024, clause: "Ch I, para 17(c)", page: 9}
+    quote: >-
+      Pursuant to intimation of the claim, Insurers and Third Party Administrators
+      (TPAs) shall collect the required documents from the Hospitals. Policyholder
+      shall not be required to submit the documents.
+
+  - id: IRDAI-CLM-002
+    name: Partial disallowance must cite policy terms
+    implication: Every audit finding we raise carries a clause reference.
+    source: {doc: MC_HEALTH_2024, clause: "Ch I, para 17(b)", page: 9}
+    quote: >-
+      In case, the claim is repudiated or disallowed partially, details shall be
+      conveyed to the claimant along with full details giving reference to the
+      specific terms and conditions of the policy document.
+
+  - id: IRDAI-CLM-003
+    name: Non-medical / inadmissible items paid by patient at discharge
+    implication: Split invoice into insurer-payable vs patient-payable lines.
+    source: {doc: MC_STD_2020, clause: "Annexure 1 (std. product wording), 9 / 1.1(iv)", page: 127}
+    quote: >-
+      At the time of discharge, the insured person has to verify and sign the
+      discharge papers, pay for non-medical and inadmissible expenses.
+
+  - id: IRDAI-CLM-004
+    name: Subsumed items must not be billed separately by network hospitals
+    implication: Lists II-IV below are FAIL if billed as separate lines in a cashless claim.
+    source: {doc: MC_STD_2020, clause: "Ch on Standardization, Annexure I, para 2", page: 28}
+    quote: >-
+      Insurers shall put in place measures to ensure that items which are part of
+      room / surgical procedure / treatment (including diagnostics) as referred in
+      the lists herein shall not be billed to the policyholders by the hospitals.
+
+  - id: IRDAI-NHCX-001
+    name: Hospitals to be onboarded on NHCX
+    implication: Submission step emits an NHCX-compatible FHIR bundle.
+    source: {doc: MC_HEALTH_2024, clause: "Ch II-A, IV(c)", page: 13}
+    quote: >-
+      Onboard Hospitals and Health Care Providers on National Health Claims
+      Exchange (NHCX) for faster payment/ settlement of claims.
+
+  - id: IRDAI-FMT-001
+    name: Standard discharge summary and bill formats
+    status: pending_source   # needs MC_TPA_2020 Schedules C & D
+    source: {doc: MC_STD_2020, clause: "Ch on Standardization, provider obligations (f),(g)", page: 24}
+    quote: >-
+      Providers shall follow the standard discharge summary format prescribed under
+      Schedule C ... Providers shall follow the standard format for provider bills
+      prescribed under Schedule D of Master Circular Ref. IRDAI/TPA/REG/CIR/130/06/2020.
+
+# ------------------------------------------------------------------
+# 3. Required documents in the discharge packet
+# ------------------------------------------------------------------
+# Base list is clause 9.2 of the standard product wording (MC_STD_2020 p.128),
+# which IRDAI writes for reimbursement. We adapt it to the cashless discharge
+# packet: reimbursement-only items (payment receipts, NEFT/cheque) are excluded.
+required_documents:
+  source: {doc: MC_STD_2020, clause: "Annexure 1 (std. product wording), 9.2", page: 128}
+  documents:
+    - {id: DOC-CLAIM-FORM,     name: Duly completed claim form (hospital part), irdai_text: "Duly Completed claim form",                 when: always}
+    - {id: DOC-PHOTO-ID,       name: Photo identity proof of the patient, irdai_text: "Photo Identity proof of the patient",                       when: always}
+    - {id: DOC-ADMIT-RX,       name: Medical practitioner's prescription advising admission, irdai_text: "Medical practitioner's prescription advising admission",   when: always}
+    - {id: DOC-ITEMIZED-BILL,  name: Final bill with itemized break-up, irdai_text: "Original bills with itemized break-up",                         when: always}
+    - {id: DOC-DISCH-SUMMARY,  name: Discharge summary incl. complete medical history, irdai_text: "Discharge summary including complete medical history of the patient along with other details.",         when: always}
+    - {id: DOC-INVESTIGATIONS, name: Investigation / diagnostic test reports with prescription, irdai_text: "Investigation/ Diagnostic test reports etc. supported by the prescription from attending medical practitioner", when: "any investigation line billed"}
+    - {id: DOC-OT-NOTES,       name: OT notes or surgeon's certificate, irdai_text: "OT notes or Surgeon's certificate giving details of the operation performed (for surgical cases).",                         when: "case.is_surgical"}
+    - {id: DOC-IMPLANT-INV,    name: Sticker / invoice of implants, irdai_text: "Sticker/Invoice of the Implants, wherever applicable.",                             when: "bill has implant lines"}
+    - {id: DOC-MLR-FIR,        name: Medico-legal report / FIR, irdai_text: "MLR(Medico Legal Report copyif carried out and FIR (First information report) if registered, where ever applicable.",                                 when: "case.is_medico_legal"}
+    - {id: DOC-KYC,            name: KYC of proposer (ID + address), irdai_text: "KYC (Identity proof with Address) of the proposer, where claim liability is above Rs 1 Lakh as per AML Guidelines",                            when: "claim_amount > 100000"}
+  excluded_for_cashless:
+    - Payment receipts
+    - NEFT details and cancelled cheque
+  demo_rule:
+    id: AUDIT-DOC-INV-001
+    description: >-
+      Every billed investigation line (lab / imaging) must have a matching report
+      attached. This is the rule that catches the "missing lab report" in the demo.
+    severity: block
+
+# ------------------------------------------------------------------
+# 4. Non-payable / subsumed item lists (MC_STD_2020, Annexure I)
+# ------------------------------------------------------------------
+# verdict meanings for the rules engine:
+#   NOT_COVERED_UNLESS_ADDON  -> List I: patient-payable unless policy has an optional cover
+#   SUBSUMED_ROOM             -> List II: must be inside room charges; separate line = FAIL
+#   SUBSUMED_PROCEDURE        -> List III: must be inside procedure charges; separate line = FAIL
+#   SUBSUMED_TREATMENT        -> List IV: must be inside treatment cost; separate line = FAIL
+# Matching: case-insensitive, punctuation stripped, longest match wins.
+# `aliases` are our additions for real-world bill wording; `item` is IRDAI's text.
+
+non_payable_lists:
+  - list: I
+    verdict: NOT_COVERED_UNLESS_ADDON
+    title: Optional items
+    source: {doc: MC_STD_2020, clause: "Annexure I, List I", pages: [26, 27, 28]}
+    items:
+      - {n: 1,  item: BABY FOOD}
+      - {n: 2,  item: BABY UTILITIES CHARGES}
+      - {n: 3,  item: BEAUTY SERVICES}
+      - {n: 4,  item: BELTS/ BRACES}
+      - {n: 5,  item: BUDS, aliases: [cotton buds, ear buds]}
+      - {n: 6,  item: COLD PACK/HOT PACK, aliases: [cold pack, hot pack, ice pack]}
+      - {n: 7,  item: CARRY BAGS}
+      - {n: 8,  item: EMAIL / INTERNET CHARGES, aliases: [wifi, internet]}
+      - {n: 9,  item: "FOOD CHARGES (OTHER THAN PATIENT's DIET PROVIDED BY HOSPITAL)", aliases: [attendant food, visitor food]}
+      - {n: 10, item: LEGGINGS}
+      - {n: 11, item: LAUNDRY CHARGES, aliases: [laundry]}
+      - {n: 12, item: MINERAL WATER, aliases: [bottled water, packaged drinking water]}
+      - {n: 13, item: SANITARY PAD}
+      - {n: 14, item: TELEPHONE CHARGES}
+      - {n: 15, item: GUEST SERVICES}
+      - {n: 16, item: CREPE BANDAGE}
+      - {n: 17, item: DIAPER OF ANY TYPE, aliases: [diaper, adult diaper]}
+      - {n: 18, item: EYELET COLLAR}
+      - {n: 19, item: SLINGS}
+      - {n: 20, item: BLOOD GROUPING AND CROSS MATCHING OF DONORS SAMPLES}
+      - {n: 21, item: SERVICE CHARGES WHERE NURSING CHARGE ALSO CHARGED}
+      - {n: 22, item: TELEVISION CHARGES}
+      - {n: 23, item: SURCHARGES}
+      - {n: 24, item: ATTENDANT CHARGES}
+      - {n: 25, item: "EXTRA DIET OF PATIENT (OTHER THAN THAT WHICH FORMS PART OF BED CHARGE)"}
+      - {n: 26, item: BIRTH CERTIFICATE}
+      - {n: 27, item: CERTIFICATE CHARGES}
+      - {n: 28, item: COURIER CHARGES}
+      - {n: 29, item: CONVEYANCE CHARGES}
+      - {n: 30, item: MEDICAL CERTIFICATE}
+      - {n: 31, item: MEDICAL RECORDS}
+      - {n: 32, item: PHOTOCOPIES CHARGES, aliases: [photocopy, xerox]}
+      - {n: 33, item: MORTUARY CHARGES}
+      - {n: 34, item: WALKING AIDS CHARGES, aliases: [walker, walking stick, crutches]}
+      - {n: 35, item: "OXYGEN CYLINDER (FOR USAGE OUTSIDE THE HOSPITAL)"}
+      - {n: 36, item: SPACER}
+      - {n: 37, item: SPIROMETRE, aliases: [spirometer]}
+      - {n: 38, item: NEBULIZER KIT}
+      - {n: 39, item: STEAM INHALER}
+      - {n: 40, item: ARMSLING, aliases: [arm sling]}
+      - {n: 41, item: THERMOMETER}
+      - {n: 42, item: CERVICAL COLLAR}
+      - {n: 43, item: SPLINT}
+      - {n: 44, item: DIABETIC FOOT WEAR, aliases: [diabetic footwear]}
+      - {n: 45, item: "KNEE BRACES (LONG/ SHORT/ HINGED)", aliases: [knee brace]}
+      - {n: 46, item: KNEE IMMOBILIZER/SHOULDER IMMOBILIZER, aliases: [knee immobilizer, shoulder immobilizer]}
+      - {n: 47, item: LUMBO SACRAL BELT, aliases: [ls belt]}
+      - {n: 48, item: NIMBUS BED OR WATER OR AIR BED CHARGES, aliases: [air bed, water bed, nimbus bed]}
+      - {n: 49, item: AMBULANCE COLLAR}
+      - {n: 50, item: AMBULANCE EQUIPMENT}
+      - {n: 51, item: ABDOMINAL BINDER}
+      - {n: 52, item: PRIVATE NURSES CHARGES- SPECIAL NURSING CHARGES, aliases: [private nurse, special nursing]}
+      - {n: 53, item: SUGAR FREE TABLETS}
+      - {n: 54, item: "CREAMS POWDERS LOTIONS (Toiletries are not payable, only prescribed medical pharmaceuticals payable)", aliases: [toiletries, body lotion, talcum powder]}
+      - {n: 55, item: ECG ELECTRODES, aliases: [ecg electrode]}
+      - {n: 56, item: GLOVES, aliases: [surgical gloves, examination gloves, nitrile gloves, latex gloves]}
+      - {n: 57, item: NEBULISATION KIT, aliases: [nebulization kit]}
+      - {n: 58, item: "ANY KIT WITH NO DETAILS MENTIONED [DELIVERY KIT, ORTHOKIT, RECOVERY KIT, ETC]", aliases: [delivery kit, ortho kit, orthokit, recovery kit]}
+      - {n: 59, item: KIDNEY TRAY}
+      - {n: 60, item: MASK, aliases: [surgical mask, n95, n95 mask]}
+      - {n: 61, item: OUNCE GLASS}
+      - {n: 62, item: OXYGEN MASK}
+      - {n: 63, item: PELVIC TRACTION BELT}
+      - {n: 64, item: PAN CAN}
+      - {n: 65, item: TROLLY COVER, aliases: [trolley cover]}
+      - {n: 66, item: "UROMETER, URINE JUG", aliases: [urometer, urine jug]}
+      - {n: 67, item: AMBULANCE, aliases: [ambulance charges]}
+      - {n: 68, item: VASOFIX SAFETY}
+
+  - list: II
+    verdict: SUBSUMED_ROOM
+    title: Items to be subsumed into Room Charges
+    source: {doc: MC_STD_2020, clause: "Annexure I, List II", pages: [28, 29]}
+    items:
+      - {n: 1,  item: "BABY CHARGES (UNLESS SPECIFIED/INDICATED)"}
+      - {n: 2,  item: HAND WASH}
+      - {n: 3,  item: SHOE COVER}
+      - {n: 4,  item: CAPS}
+      - {n: 5,  item: CRADLE CHARGES}
+      - {n: 6,  item: COMB}
+      - {n: 7,  item: EAU-DE-COLOGNE / ROOM FRESHNERS, aliases: [room freshener]}
+      - {n: 8,  item: FOOT COVER}
+      - {n: 9,  item: GOWN, aliases: [patient gown]}
+      - {n: 10, item: SLIPPERS}
+      - {n: 11, item: TISSUE PAPER}
+      - {n: 12, item: TOOTH PASTE, aliases: [toothpaste]}
+      - {n: 13, item: TOOTH BRUSH, aliases: [toothbrush]}
+      - {n: 14, item: BED PAN, aliases: [bedpan]}
+      - {n: 15, item: FACE MASK}
+      - {n: 16, item: FLEXI MASK}
+      - {n: 17, item: HAND HOLDER}
+      - {n: 18, item: SPUTUM CUP}
+      - {n: 19, item: DISINFECTANT LOTIONS}
+      - {n: 20, item: LUXURY TAX}
+      - {n: 21, item: HVAC}
+      - {n: 22, item: HOUSE KEEPING CHARGES, aliases: [housekeeping charges, housekeeping]}
+      - {n: 23, item: AIR CONDITIONER CHARGES, aliases: [ac charges]}
+      - {n: 24, item: IM IV INJECTION CHARGES, aliases: [injection charges, iv injection charges]}
+      - {n: 25, item: CLEAN SHEET, aliases: [bed sheet]}
+      - {n: 26, item: BLANKET/WARMER BLANKET, aliases: [blanket, warmer blanket]}
+      - {n: 27, item: ADMISSION KIT}
+      - {n: 28, item: DIABETIC CHART CHARGES}
+      - {n: 29, item: DOCUMENTATION CHARGES / ADMINISTRATIVE EXPENSES, aliases: [documentation charges, administrative charges, admin charges]}
+      - {n: 30, item: DISCHARGE PROCEDURE CHARGES, aliases: [discharge charges]}
+      - {n: 31, item: DAILY CHART CHARGES}
+      - {n: 32, item: ENTRANCE PASS / VISITORS PASS CHARGES, aliases: [visitor pass]}
+      - {n: 33, item: EXPENSES RELATED TO PRESCRIPTION ON DISCHARGE}
+      - {n: 34, item: FILE OPENING CHARGES}
+      - {n: 35, item: "INCIDENTAL EXPENSES / MISC. CHARGES (NOT EXPLAINED)", aliases: [misc charges, miscellaneous charges, incidental charges, sundries]}
+      - {n: 36, item: PATIENT IDENTIFICATION BAND / NAME TAG, aliases: [id band, wrist band, name tag]}
+      - {n: 37, item: PULSEOXYMETER CHARGES, aliases: [pulse oximeter, pulseoximeter]}
+
+  - list: III
+    verdict: SUBSUMED_PROCEDURE
+    title: Items to be subsumed into Procedure Charges
+    source: {doc: MC_STD_2020, clause: "Annexure I, List III", pages: [29, 30]}
+    items:
+      - {n: 1,  item: HAIR REMOVAL CREAM}
+      - {n: 2,  item: "DISPOSABLES RAZORS CHARGES (for site preparations)", aliases: [disposable razor, razor]}
+      - {n: 3,  item: EYE PAD}
+      - {n: 4,  item: EYE SHEILD, aliases: [eye shield]}
+      - {n: 5,  item: CAMERA COVER}
+      - {n: 6,  item: "DVD, CD CHARGES", aliases: [cd charges, dvd charges]}
+      - {n: 7,  item: GAUSE SOFT, aliases: [gauze soft]}
+      - {n: 8,  item: GAUZE}
+      - {n: 9,  item: WARD AND THEATRE BOOKING CHARGES, aliases: [ot booking charges, theatre booking]}
+      - {n: 10, item: ARTHROSCOPY AND ENDOSCOPY INSTRUMENTS}
+      - {n: 11, item: MICROSCOPE COVER}
+      - {n: 12, item: "SURGICAL BLADES, HARMONICSCALPEL,SHAVER", aliases: [surgical blade, harmonic scalpel, shaver]}
+      - {n: 13, item: SURGICAL DRILL}
+      - {n: 14, item: EYE KIT}
+      - {n: 15, item: EYE DRAPE}
+      - {n: 16, item: X-RAY FILM, aliases: [xray film]}
+      - {n: 17, item: BOYLES APPARATUS CHARGES}
+      - {n: 18, item: COTTON}
+      - {n: 19, item: COTTON BANDAGE}
+      - {n: 20, item: SURGICAL TAPE, aliases: [micropore, adhesive tape]}
+      - {n: 21, item: APRON}
+      - {n: 22, item: TORNIQUET, aliases: [tourniquet]}
+      - {n: 23, item: "ORTHOBUNDLE, GYNAEC BUNDLE", aliases: [ortho bundle, gynaec bundle]}
+
+  - list: IV
+    verdict: SUBSUMED_TREATMENT
+    title: Items to be subsumed into costs of treatment
+    source: {doc: MC_STD_2020, clause: "Annexure I, List IV", pages: [30, 31]}
+    items:
+      - {n: 1,  item: ADMISSION/REGISTRATION CHARGES, aliases: [admission charges, registration charges]}
+      - {n: 2,  item: HOSPITALISATION FOR EVALUATION/ DIAGNOSTIC PURPOSE}
+      - {n: 3,  item: URINE CONTAINER}
+      - {n: 4,  item: BLOOD RESERVATION CHARGES AND ANTE NATAL BOOKING CHARGES, aliases: [blood reservation charges]}
+      - {n: 5,  item: BIPAP MACHINE}
+      - {n: 6,  item: CPAP/ CAPD EQUIPMENTS, aliases: [cpap, capd]}
+      - {n: 7,  item: INFUSION PUMP– COST, aliases: [infusion pump]}
+      - {n: 8,  item: "HYDROGEN PEROXIDE\\SPIRIT\\ DISINFECTANTS ETC", aliases: [hydrogen peroxide, spirit, betadine]}
+      - {n: 9,  item: NUTRITION PLANNING CHARGES - DIETICIAN CHARGES- DIET CHARGES, aliases: [dietician charges, nutrition planning]}
+      - {n: 10, item: HIV KIT}
+      - {n: 11, item: ANTISEPTIC MOUTHWASH, aliases: [mouthwash]}
+      - {n: 12, item: LOZENGES}
+      - {n: 13, item: MOUTH PAINT}
+      - {n: 14, item: VACCINATION CHARGES}
+      - {n: 15, item: ALCOHOL SWABES, aliases: [alcohol swab, alcohol swabs]}
+      - {n: 16, item: SCRUB SOLUTION/STERILLIUM, aliases: [sterillium, sterilium, scrub solution]}
+      - {n: 17, item: GLUCOMETER & STRIPS, aliases: [glucometer, glucose strips]}
+      - {n: 18, item: URINE BAG}

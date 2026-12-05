@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "D:/Hackbites_5-12-26/backend/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "D:/Hackbites_5-12-26/backend", "--port", "8000"],
+      "env": { "VEG_ESCALATION_AFTER_SECONDS": "45" },
+      "port": 8000
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "D:/Hackbites_5-12-26/frontend", "run", "dev"],
+      "port": 5173
+    }
+  ]
+}
