@@ -1,0 +1,24 @@
+<section id="agent-3" class="dark" data-transition="fade">
+<p class="eyebrow">Agent 3 · Bed turnover &amp; ER lock</p>
+<h2 class="title">The freed bed goes to the right patient, by formula</h2>
+<div class="row mt-56 grow">
+<div class="card rise" style="--i:1; flex:0.9">
+<p class="card-tag">Deterministic score</p>
+<p class="quote-t" style="font-style:normal; font-family:'Space Grotesk',Arial,sans-serif">score = triage weight<br>+ 0.25 × minutes waited</p>
+<p class="card-p">Triage weight: RED 100 · ORANGE 70 · YELLOW 40 · GREEN 10. Wait counts up to 4 hours. Bed type must fit: an ICU patient never gets a ward bed.</p>
+<p class="card-p em">Same inputs, same answer, every time. Every allocation shows its working.</p>
+</div>
+<div class="card rise" style="--i:2">
+<p class="card-tag">Demo snapshot · ward bed W3-12 frees up</p>
+<table class="tbl" style="border-collapse:collapse">
+<tr style="color:var(--mute-d)"><td style="padding:10px 0">Patient</td><td>Triage</td><td>Waited</td><td style="text-align:right">Score</td></tr>
+<tr style="color:var(--em); font-weight:700; border-top:2px solid var(--line-d)"><td style="padding:12px 0">Lakshmi R.</td><td>ORANGE</td><td>40 min</td><td style="text-align:right">80 · locked</td></tr>
+<tr style="border-top:2px solid var(--line-d)"><td style="padding:12px 0">Suresh P.</td><td>YELLOW</td><td>150 min</td><td style="text-align:right">77.5</td></tr>
+<tr style="border-top:2px solid var(--line-d)"><td style="padding:12px 0">Kavita J.</td><td>GREEN</td><td>200 min</td><td style="text-align:right">60</td></tr>
+<tr style="border-top:2px solid var(--line-d); color:var(--mute-d)"><td style="padding:12px 0">Arjun N.</td><td>RED</td><td>10 min</td><td style="text-align:right">skipped · needs ICU</td></tr>
+</table>
+<p class="card-p" style="margin-top:auto">Housekeeping is dispatched the moment the patient leaves; the bed locks when cleaning is confirmed.</p>
+</div>
+</div>
+<aside>We deliberately did not build a footfall predictor. Prediction would be a guess; this is a rule anyone can check by hand. The RED patient isn't ignored: they need an ICU bed, so the ward bed goes to the next most urgent eligible patient, and the ICU queue is handled separately. Hospitals can tune the weights.</aside>
+</section>

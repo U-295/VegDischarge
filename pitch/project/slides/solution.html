@@ -1,0 +1,37 @@
+<section id="solution" data-transition="fade">
+<p class="eyebrow">The solution</p>
+<h2 class="title">One orchestrated workflow from sign-off to the next patient</h2>
+<div class="pipe mt-56 grow">
+<div class="step rise" style="--i:1">
+<p class="step-n">01</p>
+<h3 class="step-h">Doctor sign-off</h3>
+<p class="step-p">One click starts the clock and the workflow.</p>
+</div>
+<div class="pipe-arrow"></div>
+<div class="step agent rise" style="--i:2">
+<p class="step-n">02 · Agent 1</p>
+<h3 class="step-h">Parallel clearance</h3>
+<p class="step-p">Nursing, Pharmacy and Billing all at once, with auto-escalation.</p>
+</div>
+<div class="pipe-arrow"></div>
+<div class="step agent rise" style="--i:3">
+<p class="step-n">03 · Agent 2</p>
+<h3 class="step-h">Maker-checker audit</h3>
+<p class="step-p">Bill checked against IRDAI rules, every citation verified.</p>
+</div>
+<div class="pipe-arrow"></div>
+<div class="step rise" style="--i:4">
+<p class="step-n">04</p>
+<h3 class="step-h">NHCX FHIR claim</h3>
+<p class="step-p">Structured claim sent; the 3-hour IRDAI clock is tracked live.</p>
+</div>
+<div class="pipe-arrow"></div>
+<div class="step agent rise" style="--i:5">
+<p class="step-n">05 · Agent 3</p>
+<h3 class="step-h">Bed turnover</h3>
+<p class="step-p">Housekeeping dispatched, bed locked for the right ER patient.</p>
+</div>
+</div>
+<p class="note mt-40">Built on a LangGraph state machine: each step is checkpointed, and every human decision is an explicit pause that someone has to resolve.</p>
+<aside>This is the whole product in one slide. Five steps, three agents. Notice that "agent" here means a workflow worker with clear rules, not a free-roaming chatbot. Each step is checkpointed, so if the server restarts, the discharge resumes exactly where it was.</aside>
+</section>

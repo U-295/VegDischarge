@@ -1,0 +1,33 @@
+<section id="agent-1" class="dark" data-transition="fade">
+<p class="eyebrow">Agent 1 · Parallel clearance</p>
+<h2 class="title">Three departments at once, one barrier</h2>
+<div class="tl mt-56">
+<p class="tl-label rise" style="--i:1">Sequential today</p>
+<div class="tl-bar grow-in" style="--i:1">
+<div class="seg seg-amber" style="width:400px"><p>Nursing</p></div>
+<div class="seg seg-amber" style="width:400px; border-left:4px solid var(--ink)"><p>Pharmacy</p></div>
+<div class="seg seg-amber" style="width:400px; border-left:4px solid var(--ink)"><p>Billing</p></div>
+</div>
+<p class="tl-label rise" style="--i:3; margin-top:24px">Parallel with VegDischarge-AI: total = the slowest one</p>
+<div class="tl-bar grow-in" style="--i:3; height:auto; flex-direction:column; gap:8px; overflow:visible">
+<div class="seg seg-em" style="width:400px; height:40px; border-radius:8px"><p>Nursing checklist</p></div>
+<div class="seg seg-em" style="width:400px; height:40px; border-radius:8px"><p>Pharmacy returns</p></div>
+<div class="seg seg-em" style="width:400px; height:40px; border-radius:8px"><p>Billing draft</p></div>
+</div>
+</div>
+<div class="row mt-56">
+<div class="card rise" style="--i:4">
+<p class="card-tag">Barrier join</p>
+<p class="card-p">The invoice is finalized only after all three confirm. Nothing is skipped, and nothing waits needlessly.</p>
+</div>
+<div class="card rise" style="--i:5">
+<p class="card-tag amber">Auto-escalation</p>
+<p class="card-p">Department idle for 15 minutes: L1 alert to the head. At 30 minutes: L2 to the duty manager. Logged.</p>
+</div>
+<div class="card rise" style="--i:6">
+<p class="card-tag">Pharmacy refund</p>
+<p class="card-p">Unused medicines returned and credited before billing, so the bill is right the first time.</p>
+</div>
+</div>
+<aside>In LangGraph this is a fan-out to three nodes and a deferred join node. Each department confirms on its own card in the dashboard. The watchdog is a plain timer, not a prediction: if someone hasn't confirmed in 15 minutes, their head gets told. In the demo we shorten this to seconds.</aside>
+</section>

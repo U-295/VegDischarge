@@ -1,0 +1,13 @@
+<section id="architecture" class="dark" data-transition="fade">
+<p class="eyebrow">Architecture</p>
+<h2 class="title">Boring, auditable technology on purpose</h2>
+<div class="mt-56">
+<div class="layer rise" style="--i:1"><p class="layer-name">Experience</p><div class="chips"><p class="chip hot">React dashboard</p><p class="chip">Live event feed (SSE)</p><p class="chip">Ward · Audit · ER views</p></div></div>
+<div class="layer rise" style="--i:2"><p class="layer-name">API</p><div class="chips"><p class="chip hot">FastAPI</p><p class="chip">Escalation watchdog</p><p class="chip">IRDAI 3-hour alarm</p></div></div>
+<div class="layer rise" style="--i:3"><p class="layer-name">Orchestration</p><div class="chips"><p class="chip hot">LangGraph state machine</p><p class="chip">Parallel fan-out + barrier</p><p class="chip">Human-in-the-loop pauses</p><p class="chip">Checkpoints</p></div></div>
+<div class="layer rise" style="--i:4"><p class="layer-name">Agents</p><div class="chips"><p class="chip">Clearance</p><p class="chip hot">Rules + RAG audit</p><p class="chip">FHIR R4 claim builder</p><p class="chip">Bed allocator</p></div></div>
+<div class="layer rise" style="--i:5"><p class="layer-name">Data</p><div class="chips"><p class="chip">SQLite → Postgres</p><p class="chip">IRDAI rulebook (YAML)</p><p class="chip">BM25 index · 552 chunks</p><p class="chip">4 official IRDAI PDFs</p></div></div>
+<div class="layer rise" style="--i:6"><p class="layer-name">Integrations</p><div class="chips"><p class="chip">NHCX / TPA gateway</p><p class="chip">Hospital HIS (HL7 / FHIR)</p></div></div>
+</div>
+<aside>Everything above "Integrations" runs today in the prototype. NHCX and HIS are mocked behind clear interfaces. SQLite becomes Postgres in production with no code change, since we use SQLAlchemy. The rulebook is a YAML file a compliance officer can review in git.</aside>
+</section>

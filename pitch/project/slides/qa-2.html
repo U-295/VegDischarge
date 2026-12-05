@@ -1,0 +1,11 @@
+<section id="qa-2" data-transition="fade">
+<p class="eyebrow">Appendix · Judge Q&amp;A 2 of 3</p>
+<h2 class="title">Regulation, data and integration</h2>
+<div class="qa-grid">
+<div class="qa"><p class="qa-q">Does the 3-hour rule apply to PM-JAY?</p><p class="qa-a">No: it is an IRDAI rule for insurers. PM-JAY follows its own package rules (HBP), which are on our roadmap; the product shows them as pending, not checked.</p></div>
+<div class="qa"><p class="qa-q">Is the FHIR claim NHCX-compliant?</p><p class="qa-a">It is a valid FHIR R4 bundle with the resources NHCX expects. Validating against the official NHCX profiles in their sandbox is the next step.</p></div>
+<div class="qa"><p class="qa-q">How does it fit our HIS?</p><p class="qa-a">Through a thin adapter: HL7 v2 or FHIR events in (sign-off, orders, bill lines), status out. The engine doesn’t replace the HIS.</p></div>
+<div class="qa"><p class="qa-q">Patient data and DPDP?</p><p class="qa-a">On-premise deployment, no patient data sent to outside AI services, role-based access and an audit log. The demo uses only synthetic data.</p></div>
+</div>
+<aside>The PM-JAY question is a trap judges like. Answer it straight: the 3-hour rule is IRDAI's, for insurers; PM-JAY is separate. Showing we know the difference builds credibility.</aside>
+</section>

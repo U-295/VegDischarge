@@ -1,0 +1,31 @@
+<section id="agent-2" data-transition="fade">
+<p class="eyebrow">Agent 2 · Maker-checker audit</p>
+<h2 class="title">Rules decide. Retrieval proves.</h2>
+<div class="row mt-56">
+<div class="card rise" style="--i:1">
+<p class="card-tag">Maker · deterministic rules</p>
+<h3 class="card-h">146 non-payable items, 10 required documents</h3>
+<p class="card-p">Extracted from IRDAI circulars into a versioned rulebook. Exact phrase matching decides: patient-payable, removed from the claim, or blocked.</p>
+</div>
+<div class="card rise" style="--i:2">
+<p class="card-tag">Checker · RAG over IRDAI PDFs</p>
+<h3 class="card-h">Every citation verified on its page</h3>
+<p class="card-p">Each finding quotes the source. The checker confirms the quote exists on that page of the official PDF and shows surrounding context. Look-alike items go to human review.</p>
+</div>
+</div>
+<div class="row mt-40" style="align-items:flex-end">
+<div class="grow rise" style="--i:3">
+<p class="big">166 / 166</p>
+<p class="big-label">rulebook quotes found verbatim on the cited page</p>
+</div>
+<div class="grow rise" style="--i:4">
+<p class="big">&lt; 1 s</p>
+<p class="big-label">full audit of a discharge bill</p>
+</div>
+<div class="grow rise" style="--i:5">
+<p class="big amber">LFT</p>
+<p class="big-label">demo catch: test billed, report missing → blocked before the insurer sees it</p>
+</div>
+</div>
+<aside>This is our answer to "how do you stop the AI hallucinating?" The language model never decides what is payable. The rules do. Retrieval only proves that each rule really says what we claim, by finding the exact quote on the exact page. In the demo, the bill has a liver function test but no report attached: the audit blocks it, the billing clerk attaches the report, and it passes.</aside>
+</section>
